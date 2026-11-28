@@ -9,7 +9,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Added
 
 - **Replication (one owner, local reads):** `NDB_REPLICA_OF=tcp://:<token>@owner:7070[/<db>][?as=<db>]` (or `replica_of` in `ndb.yml`) makes a database of the daemon a copy of a database of an owner. The copy pulls the change stream (`GET /_replication/stream`), writes each record with its own write path, and keeps its position in `replication.json`. Reads on a copy are local once it caught up; writes, `_watch`, `_ack` and `_streams` go to the owner, and the copy answers a write after it applied it (read your writes, `Ndb-Position`, `Ndb-Stale`). A lost position takes a snapshot of the collection (`GET /_replication/snapshot`). The TTL sweep is local to each node. See `docs/dev/replication.md`.
-- **Token scope `replicate`:** `replicate: true` in `tokens:`; it reads the change stream, the snapshots and the blobs, and nothing else.
+- **Token scope `replicate`:** `replicate: true` in `tokens:` (and `"replicate": true` in `NDB_TOKENS`); it reads the change stream, the snapshots and the blobs, and nothing else.
 - **Promote and resync:** `ndb replication promote` and `ndb replication resync` (`POST /_replication/promote`, `/_replication/resync`, unix socket only). A promote adds one to the term; a copy refuses an owner with a lower term, and an old owner with its own writes must resync.
 - **Monitoring:** `GET /_replication` and `ndb replication status` (role, state, lag, last error, copies connected); metrics `ndb_replication_lag_seconds`, `ndb_replication_lag_records`, `ndb_replication_state`.
 - **Error codes:** `503 owner_unavailable` (a write on a copy, the owner does not answer) and `410 position_gone`, in the Go, Ruby and TS SDKs.
@@ -17,6 +17,44 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Compatibility
 
 - A daemon with no `NDB_REPLICA_OF` works as before: no new file in the data dir, the same routes and answers (TestCompat passes).
+
+## [1.28.1] - 2026-11-28
+
+### Fixed
+
+- **Streams in Rails, async mode:** an app with no consumer class (it only appends) starts no thread and no client, and writes no "no consumer class to run" warning at each boot.
+
+## [1.28.0] - 2026-11-28
+
+### Added
+
+- **Streams in Rails, async mode:** the consumers run as threads in the Rails server process (`rails server` or `puma`), with a client of their own, so there is no second process and no Puma plugin. `NDB_STREAMS_MODE` or `streams.mode` in `config/ndb.yml`: `async` (default) or `off` (default in the test env). With Puma workers, they run in each worker. For more load, `mode: off` on the web and `bundle exec ndb streams` in a process of its own.
+
+### Changed
+
+- **Streams in Rails:** a read of a consumer waits up to 5 seconds (was 2), and a class with `retry:` claims its due retries every 5 seconds (was 1). An idle consumer makes fewer requests; a stop takes up to 5 seconds.
+
+### Removed
+
+- **The Puma plugin of `ndb-rails`** (`plugin :ndb`, `NDB_STREAMS_IN_PUMA`): async mode replaces it. Remove `plugin :ndb` from `config/puma.rb`.
+
+## [1.27.2] - 2026-11-28
+
+### Added
+
+- **`tcp+tls://` URLs:** a second name of `https://` (`tcp+tls://:<token>@host:7070/billion`), in Go, Ruby, Rails, TS, the CLI and the console. Ndb Cloud shows this form.
+- **`NDB_TCP`:** the TCP listen address from the env, when `-tcp` is not given (an image with no shell, as on Voodu or Kubernetes).
+- **`NDB_TOKENS`:** scoped tokens in the env, as a JSON list (`name`, `secret`, `read`, `write`, `admin`, `decrypt`), for an image with no config file. They add to `tokens:` of `ndb.yml`.
+- **Restore at start:** `NDB_RESTORE_URL` and `NDB_RESTORE_ID` restore a backup file into the data dir before the daemon opens it, over what it holds; the same id again does nothing (`<data-dir>/.restore-id`). For a host with the env as its only setting, such as Ndb Cloud.
+- **`backup_tcp`:** `POST /_backup` can also answer over TCP, for the full token, when the daemon has a token (`backup_tcp: true` or `NDB_BACKUP_TCP=1`; default off). Ndb Cloud takes its backups this way.
+
+### Fixed
+
+- **Backup of a partitioned collection:** an online backup failed with `collection <name> is not open` on a daemon with a partitioned collection. The file now holds its definition and its partitions, and a restore gives both back.
+
+### Changed
+
+- **Console:** its code moved to a private repository. The image `ghcr.io/thadeu/ndb-ui`, the `ndb-ui-*` binaries of each release and `ndb-stack` keep their names and the version of ndb.
 
 ## [1.27.1] - 2026-11-26
 
@@ -812,7 +850,10 @@ First release.
 - Release tooling: static binaries for Linux and macOS, multi-arch image at `ghcr.io/thadeu/ndb`.
 - Docs in `docs/dev/`, a docs site, and deploy examples (single VM, cross-VM with WireGuard).
 
-[Unreleased]: https://github.com/thadeu/ndb/compare/v1.27.1...HEAD
+[Unreleased]: https://github.com/thadeu/ndb/compare/v1.28.1...HEAD
+[1.28.1]: https://github.com/thadeu/ndb/compare/v1.28.0...v1.28.1
+[1.28.0]: https://github.com/thadeu/ndb/compare/v1.27.2...v1.28.0
+[1.27.2]: https://github.com/thadeu/ndb/compare/v1.27.1...v1.27.2
 [1.27.1]: https://github.com/thadeu/ndb/compare/v1.27.0...v1.27.1
 [1.27.0]: https://github.com/thadeu/ndb/compare/v1.26.0...v1.27.0
 [1.26.0]: https://github.com/thadeu/ndb/compare/v1.25.1...v1.26.0

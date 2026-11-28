@@ -21,7 +21,7 @@ ndb backup [-config f] [-data-dir d] [-url unix://sock] <dest> [-gzip]
 | `-config` | config file. Default: `NDB_CONFIG`, then `./ndb.yml`, then `/etc/ndb/ndb.yml`. A missing file is fine. |
 | `-data-dir` | overrides `data_dir`. |
 | `-unix` | overrides `listen.unix`. |
-| `-tcp` | overrides `listen.tcp`, for example `10.10.0.1:7070`. |
+| `-tcp` | overrides `listen.tcp`, for example `10.10.0.1:7070`. Without it, `NDB_TCP` (set and empty turns TCP off), for an image with no shell where the env is the only setting. |
 | `-unix-mode` | overrides `listen.unix_mode`: permission of the socket file, octal. Default `0660` (owner and group). |
 | `-token-file` | file with the bearer token that the TCP listener requires. Without it, `NDB_TOKEN_FILE` or `NDB_TOKEN`. See [Authentication](#authentication). |
 | `-cors-origin` | overrides `cors_origins`. Give it once for each origin. |
@@ -102,6 +102,7 @@ An unknown key is an error at start (the file is read in strict mode). Sizes are
 | `max_conns` | the most open TCP connections. Over it, a new connection waits. `0` = no limit (default). |
 | `max_watches` | the most open `_watch` streams. Over it: `429 too_many_requests`. `0` = no limit (default). |
 | `replica_of` | makes databases of this daemon [copies](replication.md) of the databases of owners: a comma list of `tcp://:<token>@host:port[/<db>][?as=<db>]`. `NDB_REPLICA_OF` overrides it. Default: none, the daemon owns every database. |
+| `backup_tcp` | `true` lets `POST /_backup` answer over TCP too, when the daemon has a token. For a host that reaches the daemon only by the network (Ndb Cloud). `NDB_BACKUP_TCP=1` sets it. Default `false`: the unix socket only. Give the key in `NDB_ENCRYPTION_KEY`, so the file does not hold it. |
 
 ### Document id
 
@@ -227,6 +228,10 @@ NDB_ENCRYPTION_KEY=$(cat /run/secrets/ndb_key) ndb serve
 
 `NDB_ENCRYPTION_KEY_OLD` is the old env key during a [key rotation](encryption.md#key-rotation): give it with the new key until the rotation ends, then remove it.
 
+## Restore at start
+
+`NDB_RESTORE_URL` (a backup file, plain or gzip) with `NDB_RESTORE_ID` (any name of this restore) restores the file into the data dir before the daemon opens it, over what it holds. The same id again does nothing. See [Restore at start](operations.md#backup-and-restore).
+
 ## Authentication
 
 `-token-file /etc/ndb/token` makes the TCP listener require `Authorization: Bearer <token>` on every request, `/_health` and `/_metrics` included. A missing or wrong token is `401 unauthorized`. The file holds one token; ndb trims the spaces around it, and an empty file stops the start. The token is compared in constant time.
@@ -249,6 +254,7 @@ One URL holds the address, the token and the [database](databases.md), as in a R
 NDB_URL=tcp://:<token>@10.0.0.5:7070
 NDB_URL=tcp://:<token>@10.0.0.5:7070/billion
 NDB_URL=https://:<token>@ndb.example.com/billion
+NDB_URL=tcp+tls://:<token>@ndb.example.com:7070/billion
 NDB_URL=unix:///run/ndb/ndb.sock
 NDB_URL=unix:///run/ndb/ndb.sock?db=billion
 ```
@@ -260,6 +266,7 @@ NDB_URL=unix:///run/ndb/ndb.sock?db=billion
 - The SDKs, the CLI and the console never show the token: errors and the printed client show `tcp://***@host:port`.
 - The unix socket needs no token.
 - **Database:** the path of a `tcp` or `https` URL names a [database](databases.md) (`/billion`); on a unix socket the path is the file, so use `?db=billion` (it works on every scheme). No path is the default database, as before. The client sends it as the `Ndb-Database` header on every request. A path with two parts, or a path and a `?db=` that differ, is an error.
+- `tcp+tls://` is a second name of `https://`: the client sends HTTPS to the same host and port. Use the one you like; Ndb Cloud shows `tcp+tls://`.
 - An `https://` URL has no path prefix: `https://host/ndb` names the database `ndb`, not a proxy path.
 
 Every client runs the same cases: `spec/url/cases.json`.
@@ -304,6 +311,7 @@ tokens:
 - The system reads do not filter by scope: a token with any read right sees every collection name in `/_collections`, `/_stats`, `/_size` and `/_pitr`.
 - An unknown token is `401 unauthorized`; a token without the right is `403 forbidden`, with the token name in the message.
 - `replicate: true` makes the token of a [copy](replication.md): it reads the change stream of every database and nothing else. It has no `read`, `write` or `admin` list.
+- `NDB_TOKENS` gives scoped tokens in the env, for an image with no config file (Ndb Cloud): a JSON list with the same keys and the secret in `secret`, such as `[{"name":"dash","secret":"<32 random bytes>","read":["calls*"]}]`. Each needs a name, a secret and a right (`"replicate": true` is a right too). They add to `tokens:`.
 - `name` and `file` are required, names are unique, and a token needs at least one list. A missing or empty file stops the start.
 - An insert (`_doc`, `_bulk`) to a collection that does not exist creates it (with `allow_implicit`): the write right is enough. The other writes (`_update/{id}` with `upsert` too, `_expire`, `_persist`) do not create it: they answer `404 unknown_collection`.
 
@@ -317,7 +325,7 @@ ndb.example.com {
 }
 ```
 
-Keep `listen.tcp` on `127.0.0.1` (or a private address), and give the apps `NDB_URL=https://ndb.example.com` with their token. The SDKs take `https://host[:port]`; see [clients.md](clients.md).
+Keep `listen.tcp` on `127.0.0.1` (or a private address), and give the apps `NDB_URL=https://ndb.example.com` with their token. The SDKs take `https://host[:port]` (or `tcp+tls://host:port`, the same); see [clients.md](clients.md).
 
 ## Code and file together
 

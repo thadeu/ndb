@@ -13,6 +13,7 @@ require "ndb/streams/class_methods"
 require "ndb/streams/perform"
 require "ndb/streams/runner"
 require "ndb/streams/boot"
+require "ndb/streams/async"
 
 module Ndb
   # Streams for an app: one class appends to a stream, consumes it, or does
@@ -32,7 +33,9 @@ module Ndb
   #     def perform(event) = Invoice.create!(order_id: event[:order_id])
   #   end
   #
-  # `bundle exec ndb streams` runs the consumers. Ndb::Stream (singular) is
+  # In a Rails server process the consumers run as threads (Async, mode
+  # async); `bundle exec ndb streams` runs them in a process of their own
+  # (mode off on the web). Ndb::Stream (singular) is
   # the low-level client of the ndb gem.
   module Streams
     @registry = []
@@ -96,6 +99,13 @@ module Ndb
         @default_client ||= Ndb::Client.new
       end
 
+      # A new client with the settings of the app (a pool of its own).
+      def new_client(**options)
+        return Ndb::Rails.new_client(**options) if Ndb.const_defined?(:Rails) && Ndb::Rails.respond_to?(:new_client)
+
+        Ndb::Client.new(**options)
+      end
+
       # The prefix of the stream names ("test2_" for a parallel test worker).
       def prefix
         return "" unless Ndb.const_defined?(:Rails) && Ndb::Rails.respond_to?(:configuration)
@@ -103,7 +113,8 @@ module Ndb
         Ndb::Rails.configuration.collection_prefix.to_s
       end
 
-      # The `streams:` block of config/ndb.yml: "concurrency" and "only".
+      # The `streams:` block of config/ndb.yml: "mode", "concurrency" and
+      # "only".
       def settings
         return {} unless Ndb.const_defined?(:Rails) && Ndb::Rails.respond_to?(:configuration)
 

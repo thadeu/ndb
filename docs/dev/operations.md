@@ -106,7 +106,7 @@ The file is readable with `head`, `grep` and `jq`:
 
 A daemon with other [databases](databases.md) writes format 2 (`"ndb_backup":2`), and `ndb restore` puts every database back. Older daemons refuse format 2 with a clear error, so they never restore half of it. A daemon with no other database writes format 1, as before.
 
-- **Daemon running:** the CLI asks the daemon on the unix socket (`-url unix://...`, `NDB_URL`, or `listen.unix` of `ndb.yml`). The daemon takes a mark between two commits, so the file never holds half a transaction. Online backup is refused over TCP.
+- **Daemon running:** the CLI asks the daemon on the unix socket (`-url unix://...`, `NDB_URL`, or `listen.unix` of `ndb.yml`). The daemon takes a mark between two commits, so the file never holds half a transaction. Online backup is refused over TCP, unless `backup_tcp` (`NDB_BACKUP_TCP=1`) is on and the daemon has a token.
 - **Daemon stopped:** the CLI opens the data dir itself, under the lock, like a short daemon start.
 - Segments and indexes are not saved: they are derived, and restore rebuilds them.
 - Direct-mode collections: only their definition is saved. The data is in the apps' own files; back those up yourself.
@@ -126,6 +126,17 @@ systemctl start ndb
 4. Only then it moves the checked copy into place. On any error the data dir stays as it was.
 
 After a restore, documents keep their `_v`, and `watch` consumers resume after their last ack. A consumer whose position is older than a `snapshot` gets `history_truncated`.
+
+**Restore at start.** A host that starts the daemon from its env only (an image with no shell, as Ndb Cloud) gives the backup by URL:
+
+```bash
+NDB_RESTORE_URL=https://bucket.example/daily.ndb.gz NDB_RESTORE_ID=daily-2026-11-28 ndb serve
+```
+
+- Before it opens the data dir, the daemon downloads the file and restores it as `ndb restore -force` does: it replaces what the data dir holds. `/_health` answers `503 {"status":"recovering"}` until it ends.
+- It keeps the id in `<data-dir>/.restore-id`. The same id again does nothing, so a restart never restores twice. A new id restores again.
+- A failed download (any answer but 200) or a bad file leaves the data dir as it was, and the daemon does not start.
+- The encryption key must be the one of the backup: the same `NDB_ENCRYPTION_KEY`, or none when the backup holds the key.
 
 ### Point in time recovery
 

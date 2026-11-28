@@ -59,7 +59,7 @@ end
 
 - The address is, in order: `url`, `socket`, env `NDB_URL`, then the default socket `/run/ndb/ndb.sock`.
 - `/run/ndb/ndb.sock` is the socket of a server install (root, or `/var/lib/ndb` exists). A local daemon that you start as a user with no flags (`ndb serve`) listens on `~/.ndb/ndb.sock` and on TCP `127.0.0.1:7070`. In development, set `socket: <%= Dir.home %>/.ndb/ndb.sock` or `url: tcp://127.0.0.1:7070`.
-- The address is `unix:///path`, `tcp://host:port`, `https://host[:port]` (ndb behind a TLS proxy), or a bare path that starts with `/`.
+- The address is `unix:///path`, `tcp://host:port`, `https://host[:port]` (ndb behind a TLS proxy), `tcp+tls://host:port` (the same as https), or a bare path that starts with `/`.
 - One URL can hold the token and the database: `url: <%= ENV["NDB_URL"] %>` with `NDB_URL=tcp://:<token>@ndb.internal:7070/billion`. The models then use the collections of the database `billion` (`?db=billion` on a unix socket). See [Databases](../databases.md).
 - The token is, in order: `token`, the token of the URL (`tcp://:<token>@host:port`), env `NDB_TOKEN`. It goes only in the `Authorization` header. A unix socket does not need it.
 - `ready_timeout` is how long a call retries while the daemon is not ready (`not_ready`, or the socket is missing or refuses). It uses backoff with jitter. A write is retried only when the daemon certainly did not process it. A read is also retried after a dropped connection. A timeout is never retried.
@@ -686,7 +686,7 @@ stream group: :billing                # the name from the class name
 | Option | Default | Meaning |
 |---|---|---|
 | `group:` | none | The consumer group. Required in a class with `perform`. |
-| `concurrency:` | `1` | The threads of this class in each `ndb streams` process. |
+| `concurrency:` | `1` | The threads of this class in each process that runs the consumers (a web process in async mode, or `ndb streams`). |
 | `max_deliveries:` | none (no limit) | After this many deliveries, the entry goes to the dead letter and is acked. |
 | `dead_letter:` | `"<stream>_dead"` when `max_deliveries` or `max_age` is set | The stream that gets the poison entries. `false`: no dead letter stream. |
 | `claim_idle:` | `1.minute` | An entry pending for this long is tried again. Seconds or a duration. |
@@ -882,7 +882,7 @@ class PostCallJob
 end
 ```
 
-- A failed `perform` gives the entry back to the group after the wait for its delivery count: 15 s after the first failure, 1 min after failures 2 to 5, and so on; 6 h after each failure from the 24th. An entry that always fails runs 81 times in 15 days. A plain list (`retry: [15.seconds, 1.minute, 6.hours]`) is one wait for each try, and the last one repeats. It does not come back before that wait, also after a restart, and any thread of the group takes it when it is due (in about 1 second).
+- A failed `perform` gives the entry back to the group after the wait for its delivery count: 15 s after the first failure, 1 min after failures 2 to 5, and so on; 6 h after each failure from the 24th. An entry that always fails runs 81 times in 15 days. A plain list (`retry: [15.seconds, 1.minute, 6.hours]`) is one wait for each try, and the last one repeats. It does not come back before that wait, also after a restart, and any thread of the group takes it when it is due (in about 5 seconds).
 - `retry:` also takes a callable, `retry: ->(deliveries) { 2**deliveries }`, or `Ndb::Stream.tiers(...)` (with steps, see the Ruby client).
 - `max_age: 15.days`: an entry older than 15 days goes to `postcall_jobs_dead` with the reason `max_age`, without `perform`. An entry that fails when it is older than that goes there at once, with no more wait.
 - With `max_deliveries:` too, an entry that fails on its last delivery goes to the dead letter, not to a retry.
@@ -929,6 +929,11 @@ end
 
 ### Run the consumers
 
+There are two ways. They run the same code, with the same groups.
+
+- **Async mode (the default):** the consumers run as threads in the Rails server process (`rails server` or `puma`). No second process, no second copy of the app in memory, no Puma plugin. See [Async mode](#async-mode).
+- **`bundle exec ndb streams`:** a process of its own, for more load. Set `mode: off` on the web, so that only this process consumes.
+
 ```sh
 bundle exec ndb streams                           # every consumer class of app/streams
 bundle exec ndb streams --only BillingPaid -c 4   # one class, 4 threads
@@ -947,37 +952,41 @@ The `ndb` command comes with the gem `ndb`; `streams` needs the gem `ndb-rails`.
 | `-h`, `--help` | Print the help. |
 
 - A wrong flag, or a wrong config of a class, prints `ndb streams: <message>` and exits with status 2. Any other error at the boot of the app (also an `ArgumentError`) is raised with its backtrace (status 1).
-- **Stop.** `SIGTERM` and `SIGINT` stop the process: each thread ends its current entries, acks them and stops. A read waits 2 seconds at most, so an idle process stops in about 2 seconds. A signal during the start starts no more threads.
+- **Stop.** `SIGTERM` and `SIGINT` stop the process: each thread ends its current entries, acks them and stops. A read waits 5 seconds at most, so an idle process stops in about 5 seconds. A signal during the start starts no more threads.
 - **A second signal.** In the first 2 seconds after the first signal, a second signal does nothing (a terminal and Puma can send two). After that, a second signal interrupts the current `perform` calls: the entries done before them are acked, and the interrupted entries stay pending. A third signal ends the process at once, with status 1.
 - **The daemon is down.** Each thread makes its group, then reads. When the daemon is down, the thread writes the error to the log and tries again, with a wait of up to 5 seconds. The process does not exit, also when the daemon is down at the start.
 - **A thread that ends.** When a thread ends before the stop (an exception outside `perform`, a `Thread#kill`), the process writes an error and starts the thread again.
 - **Consumer names.** Each thread is a consumer with a stable name: `NDB_CONSUMER` (default: the hostname), then `:` and the thread index (`web-1:0`). After a restart with the same name, a thread reads its own pending entries first. **Two processes on one host must have different `NDB_CONSUMER` values.** With the same name they are one consumer for the daemon, and each one also reads the pending entries of the other at its start.
 - Any other command (`bundle exec ndb serve`, ...) goes to the daemon binary: see [The ndb executable](ruby.md#the-ndb-executable).
 
-**Defaults in `config/ndb.yml`.** The `streams:` block has two keys:
+**Defaults in `config/ndb.yml`.** The `streams:` block has three keys:
 
 ```yaml
 production:
   streams:
+    mode: async        # or off
     concurrency: 4
     only: [BillingPaid]
 ```
 
-- `concurrency` replaces `concurrency:` of every class, as `-c` does. `only` is the default of `--only`. A flag wins over the file.
-- The file says nothing about what a process does: the command does that.
+- `mode` is for the web process only: see [Async mode](#async-mode). `ndb streams` does not read it.
+- `concurrency` replaces `concurrency:` of every class, as `-c` does. `only` is the default of `--only`. A flag wins over the file. Both also apply in async mode.
 
-**With Puma.** The plugin runs the same command next to Puma:
+### Async mode
 
-```ruby
-# config/puma.rb
-plugin :ndb
-```
+In a Rails server process, the gem starts the consumers as threads, after the boot. There is nothing to add to `config/puma.rb`.
 
-- After Puma boots, the plugin starts `bin/ndb streams` when the app has a `bin/ndb` file, or `bundle exec ndb streams`. It is a child process, not threads in Puma.
-- The process has its own process group, so a Ctrl-C in the terminal goes to Puma only. When Puma stops or restarts, the plugin sends one `SIGTERM` to the process, waits up to 30 seconds, then kills it.
-- When the consumers stop by themselves, Puma stops too. So a broken consumer is not hidden.
-- Without `NDB_STREAMS_IN_PUMA`, the plugin runs only in development (`RAILS_ENV`, `RACK_ENV` or `APP_ENV`; none of them is development). `NDB_STREAMS_IN_PUMA=true` (or `1`, `yes`, `on`) turns it on, and `false` (or `0`, `no`, `off`) turns it off. Any other value is an error at the start of Puma.
-- In production, a process of its own (`bundle exec ndb streams`) is the usual choice: it scales and restarts apart from the web process.
+- **Mode.** `NDB_STREAMS_MODE` (`async` or `off`), else `mode:` of the `streams:` block, else `async`. The default is `off` in the `test` env: tests use `Ndb::Streams.inline!` or `perform_now`. Any other value is an error at boot.
+- **Where.** Only in a server process: `rails server` or `puma`. Never in `rails console`, a rake task, a runner or `ndb streams`.
+- **Threads.** One thread for each `concurrency` of each consumer class: 10 classes with `concurrency: 1` are 10 threads. A class that only appends has no thread. An app with no consumer class starts nothing and writes no log.
+- **Connections.** The threads read with a client of their own, with one connection for each thread. They never take a connection of the pool of the web requests (`pool_size`).
+- **Cost when idle.** Each thread makes a read that waits up to 5 seconds, a look for idle entries every `claim_idle / 2`, and, for a class with `retry:`, a claim of the due retries every 5 seconds. A wait holds no lock: the web threads run during it. A `perform` that uses much CPU shares the Ruby GVL with the requests.
+- **Puma workers.** With `workers 0`, the consumers run in the Puma process. With `workers N` and the `puma` command, they run in each worker (after the fork), not in the master. With `bin/rails server` and workers, they run in the master process only (it loads the app before the fork). Each worker of the same group shares the entries: no entry is done twice. Each worker has a consumer name of its own: `NDB_CONSUMER` (or the hostname), then `-w` and the worker index (`web-1-w0:0`). The index does not change at a restart.
+- **Stop.** At the end of the process, each thread ends its current entry and acks it (30 seconds at most).
+- **A thread that ends** starts again, as in `ndb streams`.
+- **More load.** When a `perform` uses much CPU, or the web runs many workers or hosts, set `mode: off` (or `NDB_STREAMS_MODE=off`) on the web and run `bundle exec ndb streams` as a deployment of its own, from the same image.
+
+- An app that only appends (no class with `perform`) runs no consumer thread and needs no `ndb streams` process. Another program, such as a Go worker, can read the stream.
 
 ### Groups at boot
 

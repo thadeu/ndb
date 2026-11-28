@@ -66,7 +66,7 @@ func run(args []string) error {
 	cfgPath := fl.String("config", "", "config file (default: NDB_CONFIG, then ./ndb.yml, then /etc/ndb/ndb.yml; absent = defaults)")
 	dataDir := fl.String("data-dir", "", "data dir (overrides ndb.yml)")
 	unix := fl.String("unix", "", "unix socket path (overrides ndb.yml)")
-	tcp := fl.String("tcp", "", "TCP listen address, e.g. 127.0.0.1:7070 (overrides ndb.yml)")
+	tcp := fl.String("tcp", "", "TCP listen address, e.g. 127.0.0.1:7070 (default NDB_TCP, then ndb.yml)")
 	unixMode := fl.String("unix-mode", "", "permission of the unix socket, octal (default 0660, or listen.unix_mode)")
 	showVersion := fl.Bool("version", false, "print the version and exit")
 
@@ -116,9 +116,7 @@ func run(args []string) error {
 		cfg.Listen.Unix = *unix
 	}
 
-	if set["tcp"] {
-		cfg.Listen.TCP = *tcp
-	}
+	cfg.Listen.TCP = serveTCP(cfg.Listen.TCP, set["tcp"], *tcp, os.LookupEnv)
 
 	if set["unix-mode"] {
 		if cfg.Listen.UnixMode, err = parseUnixMode(*unixMode); err != nil {
@@ -148,6 +146,10 @@ func run(args []string) error {
 
 	if cfg.MaxConns < 0 || cfg.MaxWatches < 0 {
 		return errors.New("-max-conns and -max-watches must be zero or more")
+	}
+
+	if os.Getenv("NDB_BACKUP_TCP") == "1" {
+		cfg.BackupTCP = true
 	}
 
 	cfg.EncryptionKey = os.Getenv("NDB_ENCRYPTION_KEY")
@@ -238,6 +240,7 @@ func security(cfg config.Config) server.Security {
 		AuthWindow:   cfg.AuthWindow,
 		AuthLockout:  cfg.AuthLockout,
 		MaxWatches:   cfg.MaxWatches,
+		BackupTCP:    cfg.BackupTCP,
 	}
 }
 
@@ -271,6 +274,21 @@ func serveToken(flagFile string, lookup func(string) (string, bool)) (string, er
 	}
 
 	return token, nil
+}
+
+// serveTCP is the TCP listen address: -tcp when set, else NDB_TCP when set
+// (an image with no shell, where the env is the only setting), else the one
+// of ndb.yml. An empty value turns the listener off.
+func serveTCP(fromConfig string, flagSet bool, flagValue string, lookup func(string) (string, bool)) string {
+	if flagSet {
+		return flagValue
+	}
+
+	if addr, ok := lookup("NDB_TCP"); ok {
+		return addr
+	}
+
+	return fromConfig
 }
 
 // readTokenFile returns the trimmed token. An empty file is an error: it
@@ -325,6 +343,13 @@ func serve(ctx context.Context, cfg config.Config, token string, lg *logging.Log
 		return err
 	}
 
+	fromEnv, err := envTokens(os.LookupEnv)
+	if err != nil {
+		return err
+	}
+
+	scoped = append(scoped, fromEnv...)
+
 	sources, err := replication.ParseSources(cfg.ReplicaOf, engine.ValidDatabase)
 	if err != nil {
 		return err
@@ -356,6 +381,16 @@ func serve(ctx context.Context, cfg config.Config, token string, lg *logging.Log
 		"cors_origins", len(cfg.CORSOrigins), "allowed_hosts", len(cfg.AllowedHosts), "max_conns", cfg.MaxConns, "max_watches", cfg.MaxWatches)
 
 	began := time.Now()
+
+	// A restore at start (NDB_RESTORE_URL) runs while /_health answers
+	// "recovering", before the data dir opens.
+	if err := startRestore(cfg.DataDir, os.LookupEnv, log); err != nil {
+		log.Error("restore failed", "data_dir", cfg.DataDir, "err", err)
+
+		_ = srv.Shutdown(context.Background())
+
+		return err
+	}
 
 	db, err := engine.Open(cfg, log)
 

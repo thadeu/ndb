@@ -3,7 +3,6 @@
 require "streams_helper"
 require "open3"
 require "tmpdir"
-require "ndb/streams/puma_plugin"
 
 class StreamsProcessTest < Minitest::Test
   include StreamsTestHelpers
@@ -64,32 +63,6 @@ class StreamsProcessTest < Minitest::Test
 
       assert_equal({ "concurrency" => 4, "only" => ["BillingPaid"] }, production.streams)
       assert_equal({}, test.streams)
-    end
-  end
-
-  # The Puma plugin
-
-  def test_the_puma_plugin_is_on_in_development_only_by_default
-    plugin = Ndb::Streams::PumaPlugin
-
-    assert plugin.enabled?({})
-    assert plugin.enabled?("RAILS_ENV" => "development")
-    refute plugin.enabled?("RAILS_ENV" => "production")
-    refute plugin.enabled?("RACK_ENV" => "test")
-    assert plugin.enabled?("RAILS_ENV" => "production", "NDB_STREAMS_IN_PUMA" => "true")
-    assert plugin.enabled?("RAILS_ENV" => "production", "NDB_STREAMS_IN_PUMA" => "1")
-    refute plugin.enabled?("RAILS_ENV" => "development", "NDB_STREAMS_IN_PUMA" => "off")
-    assert_raises(ArgumentError) { plugin.enabled?("NDB_STREAMS_IN_PUMA" => "maybe") }
-  end
-
-  def test_the_puma_plugin_runs_the_binstub_or_bundle_exec
-    Dir.mktmpdir do |dir|
-      assert_equal %w[bundle exec ndb streams], Ndb::Streams::PumaPlugin.command(dir)
-
-      FileUtils.mkdir_p(File.join(dir, "bin"))
-      File.write(File.join(dir, "bin", "ndb"), "")
-
-      assert_equal [Gem.ruby, File.join(dir, "bin", "ndb"), "streams"], Ndb::Streams::PumaPlugin.command(dir)
     end
   end
 
@@ -268,12 +241,6 @@ class StreamsProcessTest < Minitest::Test
 
       assert status.success?, File.read(File.join(dir, "log"))
     end
-  end
-
-  # A child in its own process group gets no SIGINT of a Ctrl-C: only the
-  # one TERM of the plugin.
-  def test_the_puma_plugin_starts_the_child_in_its_own_process_group
-    assert_equal({ pgroup: true }, Ndb::Streams::PumaPlugin.spawn_options)
   end
 
   # Only the errors of the arguments are a message and exit 2. An

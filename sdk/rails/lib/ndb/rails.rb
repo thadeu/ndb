@@ -50,14 +50,21 @@ module Ndb
       end
 
       def client
-        @client ||= Client.new(
+        @client ||= new_client
+      end
+
+      # A client of its own, from the configuration; options replace its
+      # values (pool_size: for the threads of the stream consumers).
+      def new_client(**options)
+        Client.new(
           url: configuration.url,
           socket: configuration.socket,
           token: configuration.token,
           timeout: configuration.timeout,
           pool_size: configuration.pool_size,
           ready_timeout: configuration.ready_timeout,
-          user_agent: user_agent
+          user_agent: user_agent,
+          **options
         )
       end
 

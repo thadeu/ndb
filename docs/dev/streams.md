@@ -96,8 +96,10 @@ end
 worker.run # worker.stop from another thread ends it
 ```
 
-Rails, with a class in `app/streams` (the gem `ndb-rails`). `bundle exec ndb
-streams` runs the loop for every class:
+Rails, with a class in `app/streams` (the gem `ndb-rails`). The Rails server
+runs the loop for every class as threads (async mode, the default), or
+`bundle exec ndb streams` runs it in a process of its own (see
+[Run the consumers](clients/rails.md#run-the-consumers)):
 
 ```ruby
 class BillingPaid
