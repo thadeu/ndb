@@ -32,6 +32,11 @@ func TestEnvTokens(t *testing.T) {
 		t.Fatalf("tokens = %+v", got)
 	}
 
+	copyToken, err := envTokens(lookup(`[{"name":"copy","secret":"s3","replicate":true}]`))
+	if err != nil || len(copyToken) != 1 || !copyToken[0].Replicate {
+		t.Fatalf("replicate token = %+v %v", copyToken, err)
+	}
+
 	for _, bad := range []string{
 		`not json`,
 		`[{"secret":"s","read":["a"]}]`,
