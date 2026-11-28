@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.28.0] - 2026-11-28
+
 ### Added
 
 - **Streams in Rails, async mode:** the consumers run as threads in the Rails server process (`rails server` or `puma`), with a client of their own, so there is no second process and no Puma plugin. `NDB_STREAMS_MODE` or `streams.mode` in `config/ndb.yml`: `async` (default) or `off` (default in the test env). With Puma workers, they run in each worker. For more load, `mode: off` on the web and `bundle exec ndb streams` in a process of its own.
@@ -830,7 +832,8 @@ First release.
 - Release tooling: static binaries for Linux and macOS, multi-arch image at `ghcr.io/thadeu/ndb`.
 - Docs in `docs/dev/`, a docs site, and deploy examples (single VM, cross-VM with WireGuard).
 
-[Unreleased]: https://github.com/thadeu/ndb/compare/v1.27.2...HEAD
+[Unreleased]: https://github.com/thadeu/ndb/compare/v1.28.0...HEAD
+[1.28.0]: https://github.com/thadeu/ndb/compare/v1.27.2...v1.28.0
 [1.27.2]: https://github.com/thadeu/ndb/compare/v1.27.1...v1.27.2
 [1.27.1]: https://github.com/thadeu/ndb/compare/v1.27.0...v1.27.1
 [1.27.0]: https://github.com/thadeu/ndb/compare/v1.26.0...v1.27.0
