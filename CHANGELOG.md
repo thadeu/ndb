@@ -28,7 +28,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
-- **Streams in Rails, async mode:** the consumers run as threads in the Rails server process (`rails server` or `puma`), with a client of their own, so there is no second process and no Puma plugin. `NDB_STREAMS_MODE` or `streams.mode` in `config/ndb.yml`: `async` (default) or `off` (default in the test env). With Puma workers, they run in each worker. For more load, `mode: off` on the web and `bundle exec ndb streams` in a process of its own.
+- **Streams in Rails, async mode:** the consumers run as threads in the Rails server process (`rails server` or `puma`), with a client of their own, so there is no second process and no Puma plugin. `NDB_STREAMS_MODE` or `streams.mode` in `config/ndb.yml`: `async` (default) or `off` (default in the test env). With Puma workers, they run in each worker, and each worker has a consumer name of its own (`<NDB_CONSUMER or host>-w<index>`). For more load, `mode: off` on the web and `bundle exec ndb streams` in a process of its own.
+- **Ruby:** `Ndb::Client#pool.size` (the size of the connection pool) and `Ndb::Rails.new_client` (a client of its own from the settings of `config/ndb.yml`).
 
 ### Changed
 
