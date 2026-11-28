@@ -37,7 +37,7 @@ await db.health() // throws NotReadyError while recovering
 
 ## `GET /_metrics`
 
-Prometheus text: requests, errors, latency of `_search` and `_aggregate`, rows, writes, WAL and segment counters, blob store size, and on a copy the lag and state of [replication](../replication.md) (`ndb_replication_lag_seconds`, `ndb_replication_lag_records`, `ndb_replication_state`). It is open to scrapers like any route (token on TCP).
+Prometheus text: requests, errors, latency of `_search` and `_aggregate`, rows, writes, WAL and segment counters, blob store size, and on a copy the lag and state of [replication](../replication.md) (`ndb_replication_lag_seconds`, `ndb_replication_lag_records`, `ndb_replication_state`, `ndb_replication_rtt_seconds`, `ndb_replication_records_total`, `ndb_replication_bytes_total`). It is open to scrapers like any route (token on TCP).
 
 ```bash
 curl --unix-socket /run/ndb/ndb.sock http://ndb/_metrics
@@ -354,15 +354,29 @@ curl --unix-socket /run/ndb/ndb.sock -X PUT http://ndb/_log -d '{"level":"debug"
 
 ## Replication
 
-The routes of [replication](../replication.md). A copy calls the first two; a person calls the others.
+The routes of [replication](../replication.md). A copy calls the stream, the snapshot and the ping; a person calls the others.
 
 ### `GET /_replication`
 
 The role of each database: `owner` (with `term` and the `copies` connected now) or `copy` (with `source`, the token hidden, `state`, `synced`, `lag_records`, `lag_seconds`, `last_error`, and `resync` while a resync runs). Admin of `*` over TCP. CLI: `ndb replication status`.
 
+Each copy, and each item of `copies` on the owner, also has the network numbers of its link:
+
+| Key | Meaning |
+|---|---|
+| `remote_addr` | the address of the other side, `host:port` (none on a copy that is `down`) |
+| `connected_at` | when the stream of now started, RFC 3339 (none on a copy that is `down`) |
+| `last_heartbeat_at` | the last heartbeat, RFC 3339 |
+| `rtt_ms` | the round trip of the last ping of the copy (none before the first ping) |
+| `records_per_s`, `bytes_per_s` | the stream lines over the last 10 s |
+| `term` | the term of the owner |
+
+An item of `copies` also keeps `database`, `addr` (the IP of the client) and `since` (the same time as `connected_at`).
+
 ```bash
 curl --unix-socket /run/ndb/ndb.sock http://ndb/_replication
-# {"databases":[{"database":"default","role":"copy","term":0,"source":"tcp://:***@ndb-0.app.voodu:7070/default","state":"streaming","synced":true,"lag_records":0,"lag_seconds":0}]}
+# {"databases":[{"database":"default","role":"copy","term":0,"source":"tcp://:***@ndb-0.app.voodu:7070/default","state":"streaming","synced":true,"lag_records":0,"lag_seconds":0,
+#   "remote_addr":"10.0.0.1:7070","connected_at":"2026-11-27T10:00:00Z","last_heartbeat_at":"2026-11-27T10:05:12Z","rtt_ms":1.84,"records_per_s":120.5,"bytes_per_s":48210}]}
 ```
 
 ### `GET /_replication/stream`
@@ -373,7 +387,7 @@ Lines, in order per collection:
 
 | Line | Meaning |
 |---|---|
-| `{"hello":{"database","term","key","promoted"}}` | first line: the term, the fingerprint of the key, and, on an owner that was a copy, the positions of its promote |
+| `{"hello":{"database","term","key","promoted","peer"}}` | first line: the term, the fingerprint of the key, on an owner that was a copy the positions of its promote, and `peer`, the id of this stream for the ping |
 | `{"catalog":{"gen","defs"}}` | the definitions of the engine collections; again after each change |
 | `{"record":{"c","tx","ts","ops":[{"op","_id","_v","doc"}]}}` | one WAL record. No `ops`: a record of the TTL sweep, which is not replicated |
 | `{"heartbeat":{"ts","last"}}` | every second: the last tx of each collection, for the lag |
@@ -384,6 +398,10 @@ Lines, in order per collection:
 ### `GET /_replication/snapshot?collection={name}`
 
 The live documents of one collection at one tx: a `catalog` line with its definition, `record` lines of 500 puts, then `{"end":{"tx","docs"}}`. The copy reads the stream after `tx`. It has no settings, so no key. **Errors:** `404 unknown_collection`.
+
+### `GET /_replication/ping?peer={id}&rtt_ms={ms}`
+
+A copy sends it at each heartbeat and measures its time: that is its round trip to the owner. `peer` is the id of the `hello` of its stream. `rtt_ms` is the round trip of the ping before; the owner shows it in `copies`. A `replicate` token or a full token. **Answer:** `{"peer":1}`. **Errors:** `400 invalid_request` (a bad `peer` or `rtt_ms`), `404 not_found` (no stream has this id).
 
 ### `POST /_replication/promote`
 

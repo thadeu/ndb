@@ -73,6 +73,11 @@ type Hello struct {
 	// then (At). An old owner that comes back as a copy goes on from At if
 	// its last tx is From.
 	Promoted map[string]Promoted `json:"promoted,omitempty"`
+
+	// Peer is the id of this stream on the owner. The copy sends it in
+	// GET /_replication/ping to measure the round trip. An owner that
+	// does not send it has no ping.
+	Peer int `json:"peer,omitempty"`
 }
 
 // Promoted is the position of one collection at a promote.

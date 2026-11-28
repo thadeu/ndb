@@ -162,6 +162,36 @@ func (s *Server) writeReplicationMetrics(w io.Writer) {
 			fmt.Fprintf(w, "ndb_replication_state{database=%q,state=%q} %d\n", c.Source().Local, st, v)
 		}
 	}
+
+	writeReplicationTraffic(w, copies)
+}
+
+// writeReplicationTraffic prints the round trip to the owner and the
+// records and bytes of the stream lines that each copy read.
+func writeReplicationTraffic(w io.Writer, copies []*replication.Copy) {
+	fmt.Fprint(w, "# TYPE ndb_replication_rtt_seconds gauge\n")
+
+	for _, c := range copies {
+		if ms := c.Status().RTTMs; ms > 0 {
+			fmt.Fprintf(w, "ndb_replication_rtt_seconds{database=%q} %g\n", c.Source().Local, ms/1000)
+		}
+	}
+
+	fmt.Fprint(w, "# TYPE ndb_replication_records_total counter\n")
+
+	for _, c := range copies {
+		records, _ := c.Traffic()
+
+		fmt.Fprintf(w, "ndb_replication_records_total{database=%q} %d\n", c.Source().Local, records)
+	}
+
+	fmt.Fprint(w, "# TYPE ndb_replication_bytes_total counter\n")
+
+	for _, c := range copies {
+		_, bytes := c.Traffic()
+
+		fmt.Fprintf(w, "ndb_replication_bytes_total{database=%q} %d\n", c.Source().Local, bytes)
+	}
 }
 
 // writeStreamMetrics prints the series of the streams used since the start.

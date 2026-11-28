@@ -120,14 +120,25 @@ An owner whose key is kept in its data dir (no `NDB_ENCRYPTION_KEY`) logs a warn
 
 ```json
 {"databases":[
-  {"database":"default","role":"owner","term":0,"copies":[{"database":"default","addr":"10.0.0.2","since":"2026-11-27T10:00:00Z"}]},
-  {"database":"1billion","role":"copy","term":0,"source":"tcp://:***@ndb-0.1billion.voodu:7070/1billion","state":"streaming","synced":true,"lag_records":0,"lag_seconds":0}
+  {"database":"default","role":"owner","term":0,"copies":[{"database":"default","addr":"10.0.0.2","since":"2026-11-27T10:00:00Z",
+    "remote_addr":"10.0.0.2:51544","connected_at":"2026-11-27T10:00:00Z","last_heartbeat_at":"2026-11-27T10:05:12Z",
+    "term":0,"rtt_ms":1.84,"records_per_s":120.5,"bytes_per_s":48210}]},
+  {"database":"1billion","role":"copy","term":0,"source":"tcp://:***@ndb-0.1billion.voodu:7070/1billion","state":"streaming","synced":true,"lag_records":0,"lag_seconds":0,
+    "remote_addr":"10.0.0.1:7070","connected_at":"2026-11-27T10:00:00Z","last_heartbeat_at":"2026-11-27T10:05:12Z",
+    "rtt_ms":1.84,"records_per_s":120.5,"bytes_per_s":48210}
 ]}
 ```
 
 - `state` of a copy: `starting`, `streaming`, `resync` (with `resync`: `collections`, `done`, `bytes`), `down` (with `last_error`).
 - The token of the source is never shown.
-- Metrics: `ndb_replication_lag_seconds`, `ndb_replication_lag_records` and `ndb_replication_state` (one series per state, `1` for the current one), per database.
+- The network numbers of each link, on the copy and on the owner (in `copies`):
+  - `remote_addr`: the address of the other side, `host:port`. On the copy, the address it connected to. On the owner, the TCP address of the copy (of the proxy, when there is one; `addr` is the IP of the client).
+  - `connected_at`: when the stream of now started. `last_heartbeat_at`: the last heartbeat (sent on the owner, read on the copy).
+  - `rtt_ms`: the round trip. At each heartbeat, the copy sends one small `GET /_replication/ping` and measures its time on its own clock, so the clocks of the two nodes do not change it. The next ping gives this time to the owner, so the owner shows it too (one heartbeat later). There is no `rtt_ms` before the first ping.
+  - `records_per_s` and `bytes_per_s`: the stream lines over the last 10 s (bytes of all lines, heartbeats too).
+  - `term`: the term of the owner.
+- A copy that is `down` has no `remote_addr` and no `connected_at`; it keeps `last_heartbeat_at`.
+- Metrics: `ndb_replication_lag_seconds`, `ndb_replication_lag_records` and `ndb_replication_state` (one series per state, `1` for the current one), per database. Also `ndb_replication_rtt_seconds` (after the first ping), `ndb_replication_records_total` and `ndb_replication_bytes_total` (the stream lines read since the start).
 
 ## Routes
 
@@ -136,6 +147,7 @@ An owner whose key is kept in its data dir (no `NDB_ENCRYPTION_KEY`) logs a warn
 | `GET /_replication` | admin token, unix socket | the role of each database |
 | `GET /_replication/stream?from=a=12,b=3` | `replicate` or full token | the change stream of the database of `Ndb-Database` |
 | `GET /_replication/snapshot?collection=a` | `replicate` or full token | the live documents of one collection at one tx |
+| `GET /_replication/ping?peer=1&rtt_ms=1.8` | `replicate` or full token | the round trip of a copy (see Monitoring) |
 | `POST /_replication/promote` | unix socket | make this copy the owner |
 | `POST /_replication/resync` | unix socket | copy the owner again |
 

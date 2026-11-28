@@ -148,10 +148,21 @@ the door. E32.0 is the gate of the door (E32.1 to E32.3) and of the pilot
       `install.sh --ui`) and pushes `ndb-ui` and `ndb-stack`, same version.
 - [x] `NDB_TCP`: the TCP address from the env (the Voodu manifest has env
       only, and the image has no shell).
-- [ ] `GET /_replication` gets the numbers of the Replication screen, per
+- [x] `GET /_replication` gets the numbers of the Replication screen, per
       link: `remote_addr`, `connected_at`, `last_heartbeat_at`, `rtt_ms`
       (from the heartbeat), `bytes_per_s` and `records_per_s`, and
       `term`. On the owner, the same for each copy connected.
+      **How rtt is measured (decided):** the stream goes one way (owner to
+      copy), so the copy measures it. At each heartbeat it sends one small
+      `GET /_replication/ping?peer=<id>` (the id comes in the `hello`) and
+      times it on its own clock: no clock skew between the nodes, and no
+      wait behind the records of the stream. The next ping carries that
+      time (`rtt_ms=`), so the owner shows the same number one heartbeat
+      later. A timestamp of the owner read on the copy was not taken: it
+      is a one-way time and the clocks of two nodes differ. Rates are a
+      moving window of 10 one-second slots (`replication.Meter`). Metrics:
+      `ndb_replication_rtt_seconds`, `ndb_replication_records_total`,
+      `ndb_replication_bytes_total` (copy side).
 - [x] Backups to a remote place: `ndb backup -` already writes to stdout
       (`ndb backup - | aws s3 cp - s3://...`). Add a test that a backup of
       a server under writes, streamed this way, restores the same.

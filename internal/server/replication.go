@@ -4,9 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -43,17 +45,62 @@ type replicationState struct {
 	// heartbeat is the time between two heartbeat lines.
 	heartbeat time.Duration
 
-	// peers are the copies that read a stream of this daemon now.
-	peers   map[int]peer
+	// peers are the copies that read a stream of this daemon now, by the
+	// id of the stream (Hello.Peer, from 1).
+	peers   map[int]*peerLink
 	nextID  int
 	peersMu sync.Mutex
 }
 
-// peer is one connected copy.
+// peer is one connected copy, as GET /_replication shows it.
 type peer struct {
-	Database string    `json:"database"`
-	Addr     string    `json:"addr"`
-	Since    time.Time `json:"since"`
+	Database        string     `json:"database"`
+	Addr            string     `json:"addr"`
+	Since           time.Time  `json:"since"`
+	RemoteAddr      string     `json:"remote_addr"`
+	ConnectedAt     time.Time  `json:"connected_at"`
+	LastHeartbeatAt *time.Time `json:"last_heartbeat_at,omitempty"`
+	Term            uint64     `json:"term"`
+	RTTMs           float64    `json:"rtt_ms,omitempty"`
+	RecordsPerS     float64    `json:"records_per_s"`
+	BytesPerS       float64    `json:"bytes_per_s"`
+}
+
+// peerLink is the live state of one connected copy.
+type peerLink struct {
+	database   string
+	addr       string
+	remoteAddr string
+	since      time.Time
+	term       uint64
+	meter      *replication.Meter
+
+	mu       sync.Mutex
+	lastBeat time.Time
+	rttMs    float64
+}
+
+func (p *peerLink) view() peer {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	out := peer{Database: p.database, Addr: p.addr, Since: p.since, RemoteAddr: p.remoteAddr, ConnectedAt: p.since.UTC(), Term: p.term, RTTMs: p.rttMs}
+
+	if !p.lastBeat.IsZero() {
+		beat := p.lastBeat.UTC()
+		out.LastHeartbeatAt = &beat
+	}
+
+	out.RecordsPerS, out.BytesPerS = p.meter.Rates()
+
+	return out
+}
+
+func (p *peerLink) beat() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	p.lastBeat = time.Now()
 }
 
 // SetReplicas makes the databases of copies (one per source) copies: their
@@ -277,7 +324,7 @@ func replicateAllows(method string, segs []string) bool {
 
 	switch segs[0] {
 	case "_replication":
-		return segs[1] == "stream" || segs[1] == "snapshot"
+		return segs[1] == "stream" || segs[1] == "snapshot" || segs[1] == "ping"
 	case "_blobs":
 		return true
 	}
@@ -285,13 +332,15 @@ func replicateAllows(method string, segs []string) bool {
 	return false
 }
 
-// replicationGet is GET /_replication/{stream|snapshot}.
+// replicationGet is GET /_replication/{stream|snapshot|ping}.
 func (s *Server) replicationGet(w http.ResponseWriter, r *http.Request, db *engine.DB) {
 	switch r.PathValue("op") {
 	case "stream":
 		s.replStream(w, r, db)
 	case "snapshot":
 		s.replSnapshot(w, r, db)
+	case "ping":
+		s.replPing(w, r)
 	default:
 		unknownRoute(w)
 	}
@@ -401,8 +450,8 @@ func (s *Server) peersOf(name string) []peer {
 	var out []peer
 
 	for _, p := range s.repl.peers {
-		if p.Database == name {
-			out = append(out, p)
+		if p.database == name {
+			out = append(out, p.view())
 		}
 	}
 
@@ -411,19 +460,21 @@ func (s *Server) peersOf(name string) []peer {
 	return out
 }
 
-func (s *Server) addPeer(p peer) func() {
+// addPeer keeps p while its stream runs; id is the id of the stream.
+func (s *Server) addPeer(p *peerLink) (int, func()) {
 	s.repl.peersMu.Lock()
 	defer s.repl.peersMu.Unlock()
 
 	if s.repl.peers == nil {
-		s.repl.peers = map[int]peer{}
+		s.repl.peers = map[int]*peerLink{}
 	}
 
-	id := s.repl.nextID
 	s.repl.nextID++
+
+	id := s.repl.nextID
 	s.repl.peers[id] = p
 
-	return func() {
+	return id, func() {
 		s.repl.peersMu.Lock()
 		defer s.repl.peersMu.Unlock()
 
@@ -467,7 +518,11 @@ func (s *Server) replStream(w http.ResponseWriter, r *http.Request, db *engine.D
 		name = engine.DefaultDatabase
 	}
 
-	defer s.addPeer(peer{Database: name, Addr: s.clientIP(r), Since: time.Now()})()
+	state, _, _ := replication.LoadState(db.Dir())
+	link := &peerLink{database: name, addr: s.clientIP(r), remoteAddr: r.RemoteAddr, since: time.Now(), term: state.Term, meter: replication.NewMeter()}
+
+	id, remove := s.addPeer(link)
+	defer remove()
 
 	key := db.Key()
 
@@ -477,8 +532,7 @@ func (s *Server) replStream(w http.ResponseWriter, r *http.Request, db *engine.D
 		s.log.LogAttrs(r.Context(), slog.LevelWarn, "replication: the encryption key is kept in the data dir of this owner; if its disk is lost, the copies have the data and no key: set NDB_ENCRYPTION_KEY from a secret store", slog.String("database", name))
 	}
 
-	state, _, _ := replication.LoadState(db.Dir())
-	hello := replication.Hello{Database: name, Term: state.Term, Key: key.Fingerprint(), Promoted: state.Promoted}
+	hello := replication.Hello{Database: name, Term: state.Term, Key: key.Fingerprint(), Promoted: state.Promoted, Peer: id}
 
 	longPoll(w)
 
@@ -491,7 +545,9 @@ func (s *Server) replStream(w http.ResponseWriter, r *http.Request, db *engine.D
 	defer context.AfterFunc(s.stopCtx, cancel)()
 
 	st.ctx = ctx
-	st.enc = json.NewEncoder(w)
+	st.link = link
+	st.cw = &countWriter{w: w}
+	st.enc = json.NewEncoder(st.cw)
 	st.rc = http.NewResponseController(w)
 
 	gen := s.repl.gen.Load()
@@ -521,7 +577,24 @@ type replStreamer struct {
 	out  chan replication.Line
 	wg   sync.WaitGroup
 
+	// link is the copy of this stream; cw counts the bytes sent to it.
+	link *peerLink
+	cw   *countWriter
+
 	pumps map[string]context.CancelFunc
+}
+
+// countWriter counts the bytes written.
+type countWriter struct {
+	w io.Writer
+	n int64
+}
+
+func (c *countWriter) Write(p []byte) (int, error) {
+	n, err := c.w.Write(p)
+	c.n += int64(n)
+
+	return n, err
 }
 
 // openAll opens the records of each collection after its position; gone
@@ -573,7 +646,18 @@ func (st *replStreamer) open(name string, from uint64) (*engine.RecordStream, er
 func (st *replStreamer) send(l replication.Line) error {
 	_ = st.rc.SetWriteDeadline(time.Now().Add(writeTimeout))
 
-	return st.enc.Encode(l)
+	before := st.cw.n
+	err := st.enc.Encode(l)
+
+	var records int64
+
+	if l.Record != nil {
+		records = 1
+	}
+
+	st.link.meter.Add(records, st.cw.n-before)
+
+	return err
 }
 
 // loop writes the lines of the pumps, the heartbeats and the catalog
@@ -687,7 +771,55 @@ func (st *replStreamer) heartbeat(defs []catalog.Def) bool {
 		last[d.Name] = st.db.LastTx(d.Name)
 	}
 
-	return st.send(replication.Line{Heartbeat: &replication.Heartbeat{TS: time.Now().UTC(), Last: last}}) == nil && st.rc.Flush() == nil
+	if st.send(replication.Line{Heartbeat: &replication.Heartbeat{TS: time.Now().UTC(), Last: last}}) != nil || st.rc.Flush() != nil {
+		return false
+	}
+
+	st.link.beat()
+
+	return true
+}
+
+// replPing is GET /_replication/ping?peer={id}&rtt_ms={ms}: a copy
+// measures its round trip to the owner with it, and gives the round trip
+// of its ping before, so GET /_replication of the owner shows it too.
+func (s *Server) replPing(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+
+	id, err := strconv.Atoi(q.Get("peer"))
+	if err != nil {
+		writeError(w, badRequest("peer must be the id of a stream (the peer of its hello)"))
+
+		return
+	}
+
+	var rtt float64
+
+	if raw := q.Get("rtt_ms"); raw != "" {
+		if rtt, err = strconv.ParseFloat(raw, 64); err != nil || rtt < 0 {
+			writeError(w, badRequest("rtt_ms must be a number of milliseconds"))
+
+			return
+		}
+	}
+
+	s.repl.peersMu.Lock()
+	p := s.repl.peers[id]
+	s.repl.peersMu.Unlock()
+
+	if p == nil {
+		writeError(w, &apiError{status: http.StatusNotFound, code: "not_found", msg: "no copy is connected with this peer id"})
+
+		return
+	}
+
+	if rtt > 0 {
+		p.mu.Lock()
+		p.rttMs = rtt
+		p.mu.Unlock()
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{"peer": id})
 }
 
 // start runs the pump of one collection.
