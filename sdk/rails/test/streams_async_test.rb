@@ -84,6 +84,17 @@ class StreamsAsyncTest < Minitest::Test
     assert_nil Async.runner
   end
 
+  def test_an_app_with_no_consumer_starts_nothing_and_says_nothing
+    stream_class
+
+    runner = Async.start(block: 0.2, consumer: "async")
+
+    wait_until { runner.workers.empty? && runner.started? }
+
+    assert_nil runner.client
+    refute_match(/no consumer class/, @log.string)
+  end
+
   def test_a_thread_that_ends_starts_again
     seen = Queue.new
     writer = stream_class

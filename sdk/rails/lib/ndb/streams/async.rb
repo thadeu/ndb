@@ -69,7 +69,7 @@ module Ndb
           at_exit { stop } unless @at_exit
           @at_exit = true
 
-          @runner = Streams.runner(own_client: true, consumer: consumer_name, **options)
+          @runner = Streams.runner(own_client: true, warn_empty: false, consumer: consumer_name, **options)
           @runner.run_async
 
           @runner

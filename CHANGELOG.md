@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+
+- **Streams in Rails, async mode:** an app with no consumer class (it only appends) starts no thread and no client, and writes no "no consumer class to run" warning at each boot.
+
 ## [1.28.0] - 2026-11-28
 
 ### Added

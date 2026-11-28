@@ -40,8 +40,10 @@ module Ndb
       # due_every: seconds between two claims of the due retries of a class
       # with `retry:` (DUE_EVERY). own_client: the workers read with a client
       # of their own, with one connection for each thread, so they never
-      # take a connection of the web requests (async mode).
-      def initialize(only: nil, concurrency: nil, consumer: nil, block: BLOCK, claim_every: nil, due_every: DUE_EVERY, own_client: false)
+      # take a connection of the web requests (async mode). warn_empty:
+      # a warning when there is no consumer class (async mode: an app that
+      # only appends runs no consumer, and says nothing).
+      def initialize(only: nil, concurrency: nil, consumer: nil, block: BLOCK, claim_every: nil, due_every: DUE_EVERY, own_client: false, warn_empty: true)
         settings = Streams.settings
 
         @only = Array(only || settings["only"]).map { |entry| entry.respond_to?(:name) ? entry.name : entry.to_s }
@@ -51,6 +53,8 @@ module Ndb
         @claim_every = claim_every
         @due_every = due_every
         @own_client = own_client
+        @warn_empty = warn_empty
+        @started = false
         @client = nil
 
         @workers = []
@@ -107,9 +111,9 @@ module Ndb
 
         selected = stopped? ? [] : classes
 
-        Streams.logger.warn("ndb streams: no consumer class to run") if selected.empty? && !stopped?
+        Streams.logger.warn("ndb streams: no consumer class to run") if @warn_empty && selected.empty? && !stopped?
 
-        @client = Streams.new_client(pool_size: threads_of(selected) + 1) if @own_client
+        @client = Streams.new_client(pool_size: threads_of(selected) + 1) if @own_client && selected.any?
 
         selected.each do |klass|
           break if stopped?
@@ -128,7 +132,14 @@ module Ndb
 
         @workers.each(&:stop) if stopped?
 
+        @started = true
+
         self
+      end
+
+      # True after #start returned.
+      def started?
+        @started
       end
 
       # Asks the threads to end. Each one ends its current entry, acks it
