@@ -7,7 +7,8 @@ module Ndb
     # Reads config/ndb.yml and declares the collection of every model on
     # boot when the app eager loads (production). In development a model
     # declares its collection on first use. It also loads app/streams and
-    # makes the groups of the stream consumers, in a background thread.
+    # makes the groups of the stream consumers, in a background thread,
+    # and in a server process starts the consumers as threads (Async).
     # With turbo-rails in the app, it loads Ndb::Turbo before the models.
     class Railtie < ::Rails::Railtie
       initializer "ndb.configure" do |app|
@@ -29,6 +30,7 @@ module Ndb
         end
 
         Ndb::Streams::Boot.start(app)
+        Ndb::Streams::Async.boot
       end
     end
   end

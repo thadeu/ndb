@@ -343,7 +343,7 @@ module Ndb
   # A small thread-safe pool: one connection per in-flight request, idle
   # ones are kept for keep-alive. It drops its connections after a fork.
   class Pool
-    attr_reader :created, :timeout
+    attr_reader :created, :timeout, :size
 
     def initialize(endpoint, timeout:, size:)
       @endpoint = endpoint

@@ -16,8 +16,12 @@ module Ndb
       SIGNALS = %w[TERM INT].freeze
 
       # A read waits this many seconds for new entries, so a stop takes at
-      # most this long.
-      BLOCK = 2
+      # most this long. An entry that comes during the wait is read at once.
+      BLOCK = 5
+
+      # Seconds between two claims of the due retries, for a class with
+      # `retry:`. A retry waits seconds or more, so 5 seconds late is fine.
+      DUE_EVERY = 5
 
       MAX_BACKOFF = 5
 
@@ -27,15 +31,17 @@ module Ndb
       # How often #run looks for a thread that ended.
       SUPERVISE_EVERY = 0.2
 
-      attr_reader :workers
+      attr_reader :workers, :client
 
       # only: class names (or classes). concurrency: replaces the option of
       # every class. consumer: the base of the consumer names (NDB_CONSUMER,
       # or the hostname). claim_every: seconds between two looks for idle
       # entries (the default of Ndb::Worker: claim_idle / 2, at least 1).
-      # due_every: seconds between two claims of the due retries (the
-      # default of Ndb::Worker: 1 with a retry schedule).
-      def initialize(only: nil, concurrency: nil, consumer: nil, block: BLOCK, claim_every: nil, due_every: nil)
+      # due_every: seconds between two claims of the due retries of a class
+      # with `retry:` (DUE_EVERY). own_client: the workers read with a client
+      # of their own, with one connection for each thread, so they never
+      # take a connection of the web requests (async mode).
+      def initialize(only: nil, concurrency: nil, consumer: nil, block: BLOCK, claim_every: nil, due_every: DUE_EVERY, own_client: false)
         settings = Streams.settings
 
         @only = Array(only || settings["only"]).map { |entry| entry.respond_to?(:name) ? entry.name : entry.to_s }
@@ -44,6 +50,8 @@ module Ndb
         @block = block
         @claim_every = claim_every
         @due_every = due_every
+        @own_client = own_client
+        @client = nil
 
         @workers = []
         @threads = []
@@ -101,10 +109,12 @@ module Ndb
 
         Streams.logger.warn("ndb streams: no consumer class to run") if selected.empty? && !stopped?
 
+        @client = Streams.new_client(pool_size: threads_of(selected) + 1) if @own_client
+
         selected.each do |klass|
           break if stopped?
 
-          threads = @concurrency || klass.stream_options[:concurrency]
+          threads = threads_of([klass])
 
           threads.times { |index| @workers << worker(klass, index) }
 
@@ -165,9 +175,36 @@ module Ndb
         old&.each { |name, handler| Signal.trap(name, handler || "DEFAULT") }
       end
 
+      # Starts and supervises in a thread of its own, without signal
+      # handlers: the process (Puma) owns its signals, and #stop ends it.
+      # Returns the thread.
+      def run_async
+        Thread.new do
+          Thread.current.name = "ndb-streams"
+
+          start
+          supervise
+        rescue StandardError, ScriptError => e
+          Streams.logger.error("ndb streams: the consumers did not start (#{e.class}: #{e.message})")
+        end
+      end
+
       private
 
       def now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+
+      def threads_of(classes)
+        classes.sum { |klass| @concurrency || klass.stream_options[:concurrency] }
+      end
+
+      # The group of the class, on the client of the runner when it has one.
+      def group_of(klass)
+        group = klass.stream_group
+
+        return group unless @client
+
+        @client.stream(group.stream.name).group(group.name)
+      end
 
       def trap_signal(name)
         Signal.trap(name) { signal_received }
@@ -240,7 +277,7 @@ module Ndb
 
       def worker(klass, index)
         options = klass.stream_options
-        group = klass.stream_group
+        group = group_of(klass)
         dead_letter = options[:dead_letter] && "#{Streams.prefix}#{options[:dead_letter]}"
 
         worker = group.worker(
@@ -250,7 +287,7 @@ module Ndb
           claim_every: @claim_every,
           retry: options[:retry],
           max_age: options[:max_age],
-          due_every: @due_every,
+          due_every: (@due_every if options[:retry]),
           max_deliveries: options[:max_deliveries],
           dead_letter: dead_letter,
           on_error: ->(error) { report(klass, error) }

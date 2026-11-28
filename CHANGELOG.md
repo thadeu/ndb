@@ -6,6 +6,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- **Streams in Rails, async mode:** the consumers run as threads in the Rails server process (`rails server` or `puma`), with a client of their own, so there is no second process and no Puma plugin. `NDB_STREAMS_MODE` or `streams.mode` in `config/ndb.yml`: `async` (default) or `off` (default in the test env). With Puma workers, they run in each worker. For more load, `mode: off` on the web and `bundle exec ndb streams` in a process of its own.
+
+### Changed
+
+- **Streams in Rails:** a read of a consumer waits up to 5 seconds (was 2), and a class with `retry:` claims its due retries every 5 seconds (was 1). An idle consumer makes fewer requests; a stop takes up to 5 seconds.
+
+### Removed
+
+- **The Puma plugin of `ndb-rails`** (`plugin :ndb`, `NDB_STREAMS_IN_PUMA`): async mode replaces it. Remove `plugin :ndb` from `config/puma.rb`.
+
 ## [1.27.2] - 2026-11-28
 
 ### Added

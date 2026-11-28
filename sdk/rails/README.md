@@ -469,7 +469,7 @@ production:
     only: [BillingPaid]
 ```
 
-With Puma, `plugin :ndb` in `config/puma.rb` runs `bundle exec ndb streams` (or `bin/ndb streams`) next to Puma and stops it with Puma. It is on in development only. `NDB_STREAMS_IN_PUMA=true` or `false` sets it.
+In a Rails server process (`rails server` or `puma`), the consumers run as threads after the boot (async mode, the default; off in the test env): no Puma plugin and no second process. They read with a client of their own. For more load, set `mode: off` in the `streams:` block (or `NDB_STREAMS_MODE=off`) on the web, and run `bundle exec ndb streams` in a process of its own.
 
 `ActiveSupport::Notifications` gets `append.ndb_streams` (`stream`, `class`, `count`) and `perform.ndb_streams` (`stream`, `group`, `class`, `event`).
 
