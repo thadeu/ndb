@@ -28,6 +28,8 @@ permissions:
 
 jobs:
   dispatch:
+    # Only the main repo has the secret; a fork skips this job.
+    if: github.repository == 'thadeu/ndb'
     runs-on: ubuntu-latest
 
     steps:

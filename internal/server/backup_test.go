@@ -72,7 +72,7 @@ func TestBackupEndpointRefusesTCP(t *testing.T) {
 }
 
 // With backup_tcp and a token, a backup also answers over TCP, for a host
-// that reaches the daemon only by the network (Ndb Cloud). Without a token,
+// that reaches the daemon only by the network (a managed host). Without a token,
 // or without a good one, it is refused.
 func TestBackupEndpointOverTCPWithBackupTCP(t *testing.T) {
 	db, err := engine.Open(config.Config{DataDir: t.TempDir(), AllowImplicit: true}, slog.Default())

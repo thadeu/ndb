@@ -48,7 +48,7 @@ type Security struct {
 
 	// BackupTCP lets POST /_backup answer over TCP too, when the daemon has
 	// a token (backup_tcp, NDB_BACKUP_TCP=1). For a host that reaches the
-	// daemon only by the network, such as Ndb Cloud.
+	// daemon only by the network, such as a managed host.
 	BackupTCP bool
 }
 

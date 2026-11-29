@@ -20,7 +20,7 @@ const restoreMark = ".restore-id"
 // nothing, so a restart never restores twice. A failed download or a bad
 // file leaves the data dir as it was, and the daemon does not start.
 //
-// For a host that starts the daemon from its env only (Ndb Cloud): a
+// For a host that starts the daemon from its env only (a managed host): a
 // restore into the same server, or a new server from a backup.
 func startRestore(dataDir string, lookup func(string) (string, bool), log *slog.Logger) error {
 	url, _ := lookup("NDB_RESTORE_URL")

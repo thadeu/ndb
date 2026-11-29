@@ -120,7 +120,7 @@ curl -fsSL https://ndb.clowk.in/install.sh | bash -s -- --ui && ndb-ui     # htt
 docker run -p 127.0.0.1:4321:4321 -e NDB_URL=tcp://:<token>@10.10.0.1:7070 ghcr.io/thadeu/ndb-ui
 ```
 
-A hosted version is planned for later. See [docs/dev/ui.md](docs/dev/ui.md).
+See [docs/dev/ui.md](docs/dev/ui.md).
 
 ## Features
 

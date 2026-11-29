@@ -1,6 +1,6 @@
 # P4 — Last use of a token
 
-Asked for Ndb Cloud (2026-11-28): the Tokens page of the design has a "Last used" column, so a
+Asked for a hosted setup (2026-11-28): the Tokens page of the design has a "Last used" column, so a
 person sees a token that no app uses any more and deletes it.
 
 ## What is needed
@@ -10,5 +10,5 @@ person sees a token that no app uses any more and deletes it.
   keeps it.
 - `GET /_tokens` (main token only): `[{"name", "last_used_at"}]`, never a secret.
 - The SDKs (Go, Ruby, TS) get `tokens()`; docs in `docs/dev/http/` and `security.md`.
-- Ndb Cloud reads it as it reads `/_stats` and shows the column on the Tokens page and the
+- A host UI reads it as it reads `/_stats` and shows the column on the Tokens page and the
   Security tab.

@@ -20,7 +20,7 @@ type envToken struct {
 }
 
 // envTokens reads NDB_TOKENS, a JSON list of scoped tokens, for an image
-// whose only setting is the env (Ndb Cloud). Each token needs a name, a
+// whose only setting is the env (a managed host). Each token needs a name, a
 // secret and at least one right; names do not repeat.
 func envTokens(lookup func(string) (string, bool)) ([]server.Token, error) {
 	value, ok := lookup("NDB_TOKENS")

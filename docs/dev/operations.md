@@ -127,7 +127,7 @@ systemctl start ndb
 
 After a restore, documents keep their `_v`, and `watch` consumers resume after their last ack. A consumer whose position is older than a `snapshot` gets `history_truncated`.
 
-**Restore at start.** A host that starts the daemon from its env only (an image with no shell, as Ndb Cloud) gives the backup by URL:
+**Restore at start.** A host that starts the daemon from its env only (an image with no shell, as a managed host) gives the backup by URL:
 
 ```bash
 NDB_RESTORE_URL=https://bucket.example/daily.ndb.gz NDB_RESTORE_ID=daily-2026-11-28 ndb serve

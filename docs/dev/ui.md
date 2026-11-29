@@ -38,15 +38,6 @@ Then open http://127.0.0.1:4321, click **New connection**, and press **Discover*
 
 The console is **self-hosted only**. You run it on your machine or next to your daemons, and it talks to them directly. There is no account, no login, and nothing leaves your network. It is free to use. Its code is not in this repository: you get it as the image `ghcr.io/thadeu/ndb-ui` and the `ndb-ui` binaries of each ndb release, with the same version as ndb.
 
-A **hosted console** (one place for all your daemons, with sign-in and teams) is planned for later. It does not exist yet, and the self-hosted console stays: the hosted version will be built on top of it, not instead of it.
-
-| | Self-hosted (now) | Hosted (planned) |
-|---|---|---|
-| Where it runs | your machine, a VM, or a container | managed for you |
-| Login | none; keep it on localhost or behind your own proxy | accounts and teams |
-| Daemons | any socket or TCP address it can reach | daemons that you register |
-| Tokens | `~/.config/ndb/console.json` on the console host | stored by the service |
-
 ## Security
 
 - **Localhost only, no login.** Anyone who can open the page can read and write every collection of the connected daemons. Do not expose the console on a public network. To share it, put it behind a proxy that does the login, and set `X-Forwarded-Prefix` if it is not at the root.
