@@ -2,7 +2,7 @@ name: cloud
 
 # ndb-ui (the private thadeu/ndb-cloud) has the version of ndb. Once the
 # release binaries and the ndb image of a tag are out, this sends
-# ndb-release there: its release workflow tests ndb-ui against them, adds
+# ndb-release there: its release workflow builds ndb-ui, adds
 # the ndb-ui binaries to this release and pushes the images ndb-ui and
 # ndb-stack. The secret NDB_CLOUD_DISPATCH_TOKEN is a fine-grained token with
 # Contents: write on thadeu/ndb-cloud.
