@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.29.0] - 2026-11-29
+
 ### Added
 
 - **Replication (one owner, local reads):** `NDB_REPLICA_OF=tcp://:<token>@owner:7070[/<db>][?as=<db>]` (or `replica_of` in `ndb.yml`) makes a database of the daemon a copy of a database of an owner. The copy pulls the change stream (`GET /_replication/stream`), writes each record with its own write path, and keeps its position in `replication.json`. Reads on a copy are local once it caught up; writes, `_watch`, `_ack` and `_streams` go to the owner, and the copy answers a write after it applied it (read your writes, `Ndb-Position`, `Ndb-Stale`). A lost position takes a snapshot of the collection (`GET /_replication/snapshot`). The TTL sweep is local to each node. See `docs/dev/replication.md`.
@@ -852,7 +854,8 @@ First release.
 - Release tooling: static binaries for Linux and macOS, multi-arch image at `ghcr.io/thadeu/ndb`.
 - Docs in `docs/dev/`, a docs site, and deploy examples (single VM, cross-VM with WireGuard).
 
-[Unreleased]: https://github.com/thadeu/ndb/compare/v1.28.1...HEAD
+[Unreleased]: https://github.com/thadeu/ndb/compare/v1.29.0...HEAD
+[1.29.0]: https://github.com/thadeu/ndb/compare/v1.28.1...v1.29.0
 [1.28.1]: https://github.com/thadeu/ndb/compare/v1.28.0...v1.28.1
 [1.28.0]: https://github.com/thadeu/ndb/compare/v1.27.2...v1.28.0
 [1.27.2]: https://github.com/thadeu/ndb/compare/v1.27.1...v1.27.2
