@@ -12,6 +12,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Token scope `replicate`:** `replicate: true` in `tokens:` (and `"replicate": true` in `NDB_TOKENS`); it reads the change stream, the snapshots and the blobs, and nothing else.
 - **Promote and resync:** `ndb replication promote` and `ndb replication resync` (`POST /_replication/promote`, `/_replication/resync`, unix socket only). A promote adds one to the term; a copy refuses an owner with a lower term, and an old owner with its own writes must resync.
 - **Monitoring:** `GET /_replication` and `ndb replication status` (role, state, lag, last error, copies connected); metrics `ndb_replication_lag_seconds`, `ndb_replication_lag_records`, `ndb_replication_state`.
+- **Network numbers of a replication link:** in `GET /_replication`, each copy and each connected copy of an owner has `remote_addr`, `connected_at`, `last_heartbeat_at`, `rtt_ms`, `records_per_s`, `bytes_per_s` and `term`. The copy measures the round trip with a small `GET /_replication/ping` at each heartbeat, on its own clock. Metrics `ndb_replication_rtt_seconds`, `ndb_replication_records_total`, `ndb_replication_bytes_total`.
 - **Error codes:** `503 owner_unavailable` (a write on a copy, the owner does not answer) and `410 position_gone`, in the Go, Ruby and TS SDKs.
 
 ### Compatibility

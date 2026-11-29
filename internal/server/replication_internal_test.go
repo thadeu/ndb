@@ -54,6 +54,7 @@ func TestReplicateAllows(t *testing.T) {
 	for path, want := range map[string]bool{
 		"/_replication/stream":   true,
 		"/_replication/snapshot": true,
+		"/_replication/ping":     true,
 		"/_blobs/abc":            true,
 		"/_replication/promote":  false,
 		"/_replication":          false,

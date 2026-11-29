@@ -9,9 +9,12 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"math"
 	"math/rand/v2"
 	"net/http"
+	"net/http/httptrace"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -76,6 +79,10 @@ type Copy struct {
 	saved    time.Time
 	progress Progress
 
+	// link is the stream of now, and meter counts its lines.
+	link  link
+	meter *Meter
+
 	// first gets the result of the first hello (nil, or a fatal error);
 	// it is closed after.
 	first     chan error
@@ -93,6 +100,18 @@ type Progress struct {
 	Bytes       int64 `json:"bytes"`
 }
 
+// link is the network state of the stream to the owner.
+type link struct {
+	remoteAddr  string
+	connectedAt time.Time
+	lastBeat    time.Time
+
+	// peer is the id of the stream on the owner (Hello.Peer), for the ping.
+	peer    int
+	rtt     time.Duration
+	pinging bool
+}
+
 // Status is what GET /_replication shows of a copy.
 type Status struct {
 	Source     string    `json:"source"`
@@ -103,6 +122,16 @@ type Status struct {
 	LagSeconds float64   `json:"lag_seconds"`
 	LastError  string    `json:"last_error,omitempty"`
 	Resync     *Progress `json:"resync,omitempty"`
+
+	// The network numbers of the stream: the address of the owner, when
+	// the stream started, the last heartbeat, the round trip of the last
+	// ping, and the lines over the last RateWindow.
+	RemoteAddr      string     `json:"remote_addr,omitempty"`
+	ConnectedAt     *time.Time `json:"connected_at,omitempty"`
+	LastHeartbeatAt *time.Time `json:"last_heartbeat_at,omitempty"`
+	RTTMs           float64    `json:"rtt_ms,omitempty"`
+	RecordsPerS     float64    `json:"records_per_s"`
+	BytesPerS       float64    `json:"bytes_per_s"`
 }
 
 // New makes the copy of src into db, the local database. key is the
@@ -133,7 +162,7 @@ func New(src Source, db *engine.DB, key string, log *slog.Logger, opts Options) 
 		return nil, err
 	}
 
-	c := &Copy{src: src, db: db, key: key, log: log.With("database", src.Local), opts: opts, st: st, state: StateStarting, changed: make(chan struct{}), first: make(chan error, 1)}
+	c := &Copy{src: src, db: db, key: key, log: log.With("database", src.Local), opts: opts, st: st, state: StateStarting, changed: make(chan struct{}), first: make(chan error, 1), meter: NewMeter()}
 
 	if st.Role == RoleOwner && st.Term > 0 {
 		c.state = StatePromoted
@@ -332,7 +361,9 @@ func (c *Copy) session(ctx context.Context) (bool, error) {
 	from := FormatPositions(c.st.Cursors)
 	c.mu.Unlock()
 
-	resp, err := c.request(ctx, "/_replication/stream", url.Values{"from": {from}})
+	defer c.endLink()
+
+	resp, err := c.request(c.traced(ctx), "/_replication/stream", url.Values{"from": {from}})
 	if err != nil {
 		return false, err
 	}
@@ -372,6 +403,8 @@ func (c *Copy) session(ctx context.Context) (bool, error) {
 		if err := json.Unmarshal(line, &l); err != nil {
 			return progressed, fmt.Errorf("bad stream line: %w", err)
 		}
+
+		c.count(l, len(line))
 
 		if l.Hello != nil {
 			if err := c.hello(*l.Hello); err != nil {
@@ -446,6 +479,9 @@ func (c *Copy) hello(h Hello) error {
 	c.state = StateStreaming
 	c.lastErr = ""
 
+	c.link.connectedAt = time.Now()
+	c.link.peer = h.Peer
+
 	c.saveLocked()
 
 	return nil
@@ -484,7 +520,7 @@ func (c *Copy) line(ctx context.Context, l Line) error {
 	case l.Record != nil:
 		return c.applyRecord(ctx, *l.Record)
 	case l.Heartbeat != nil:
-		c.heartbeat(*l.Heartbeat)
+		c.heartbeat(ctx, *l.Heartbeat)
 	}
 
 	return nil
@@ -633,11 +669,18 @@ func (c *Copy) copyBlob(ctx context.Context, ref string) error {
 
 // heartbeat keeps the last tx of the owner, for the lag, and marks the
 // copy synced once it has every record.
-func (c *Copy) heartbeat(hb Heartbeat) {
+func (c *Copy) heartbeat(ctx context.Context, hb Heartbeat) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
 	c.last = hb.Last
+	c.link.lastBeat = time.Now()
+
+	if c.link.peer > 0 && !c.link.pinging {
+		c.link.pinging = true
+
+		go c.ping(ctx, c.link.peer, c.link.rtt)
+	}
 
 	if c.lagLocked() > 0 {
 		if c.behind.IsZero() {
@@ -854,7 +897,94 @@ func (c *Copy) Status() Status {
 		st.Resync = &p
 	}
 
+	st.RemoteAddr = c.link.remoteAddr
+	st.ConnectedAt = timeOrNil(c.link.connectedAt)
+	st.LastHeartbeatAt = timeOrNil(c.link.lastBeat)
+	st.RTTMs = Millis(c.link.rtt)
+	st.RecordsPerS, st.BytesPerS = c.meter.Rates()
+
 	return st
+}
+
+// Traffic is the count of records and of bytes of the stream lines read
+// since the start, for the metrics.
+func (c *Copy) Traffic() (records, bytes uint64) {
+	return c.meter.Totals()
+}
+
+// traced keeps the address of the connection of the stream.
+func (c *Copy) traced(ctx context.Context) context.Context {
+	return httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{GotConn: func(info httptrace.GotConnInfo) {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+
+		c.link.remoteAddr = info.Conn.RemoteAddr().String()
+	}})
+}
+
+// endLink forgets the stream that ended. The last heartbeat stays.
+func (c *Copy) endLink() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	c.link = link{lastBeat: c.link.lastBeat, pinging: c.link.pinging}
+}
+
+// count adds one stream line to the meter.
+func (c *Copy) count(l Line, size int) {
+	var records int64
+
+	if l.Record != nil {
+		records = 1
+	}
+
+	c.meter.Add(records, int64(size))
+}
+
+// ping measures the round trip to the owner: the time of one small GET
+// /_replication/ping, on the clock of the copy. It sends the round trip
+// of the ping before, so the owner shows it too.
+func (c *Copy) ping(ctx context.Context, peer int, last time.Duration) {
+	q := url.Values{"peer": {strconv.Itoa(peer)}}
+
+	if last > 0 {
+		q.Set("rtt_ms", strconv.FormatFloat(Millis(last), 'f', -1, 64))
+	}
+
+	began := time.Now()
+	resp, err := c.request(ctx, "/_replication/ping", q)
+	rtt := time.Since(began)
+
+	ok := err == nil && resp.StatusCode == http.StatusOK
+
+	if err == nil {
+		_, _ = io.Copy(io.Discard, resp.Body)
+		_ = resp.Body.Close()
+	}
+
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	c.link.pinging = false
+
+	if ok && c.link.peer == peer {
+		c.link.rtt = rtt
+	}
+}
+
+// Millis is d in milliseconds, to the microsecond.
+func Millis(d time.Duration) float64 {
+	return math.Round(float64(d)/float64(time.Microsecond)) / 1000
+}
+
+func timeOrNil(t time.Time) *time.Time {
+	if t.IsZero() {
+		return nil
+	}
+
+	u := t.UTC()
+
+	return &u
 }
 
 // Promote makes this database the owner: the copy stops for good, and
