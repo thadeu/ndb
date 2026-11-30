@@ -35,6 +35,7 @@ var subcommands = map[string]func(args []string) error{
 	"ttl":         runTTL,
 	"quarantine":  runQuarantine,
 	"query":       runQuery,
+	"shell":       runShell,
 	"version":     runVersion,
 	"help":        runHelp,
 }
@@ -151,6 +152,8 @@ Usage:
   ndb query <collection> ['<query-json>']
                                 search rows; -aggregate '<pipeline-json>' aggregates;
                                 a pattern (logs-2026-*) reads many collections
+  ndb shell [URL]               interactive shell (\? for help); -c 'cmd', -f file or stdin
+                                run a script; -yes, -read-only, -continue
   ndb version                   print the version (also: ndb -version)
   ndb help                      print this text
 

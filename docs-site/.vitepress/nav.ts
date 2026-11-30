@@ -154,7 +154,7 @@ export const tabs: Tab[] = [
       },
       {
         text: 'Terminal',
-        items: [{ text: 'CLI', link: '/clients/cli' }],
+        items: [{ text: 'CLI', link: '/clients/cli' }, { text: 'Shell', link: '/clients/shell' }],
       },
     ],
   },
@@ -317,6 +317,7 @@ export const pageTab: Record<string, string> = {
   '/clients/rails': 'clients',
   '/clients/typescript': 'clients',
   '/clients/cli': 'clients',
+  '/clients/shell': 'clients',
   '/examples': 'examples',
   '/examples/crud': 'examples',
   '/examples/logs': 'examples',
