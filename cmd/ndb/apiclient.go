@@ -243,7 +243,13 @@ func (c *apiClient) call(method, path string, body []byte) (reply, error) {
 // stream sends one request and returns the body as a stream, with no time
 // limit: a backup of a large data dir takes as long as it takes.
 func (c *apiClient) stream(method, path string, body []byte) (io.ReadCloser, error) {
-	req, err := http.NewRequest(method, c.base+path, bytes.NewReader(body))
+	return c.streamContext(context.Background(), method, path, body)
+}
+
+// streamContext is stream that ends when ctx ends: a watch in the shell stops
+// on Ctrl-C.
+func (c *apiClient) streamContext(ctx context.Context, method, path string, body []byte) (io.ReadCloser, error) {
+	req, err := http.NewRequestWithContext(ctx, method, c.base+path, bytes.NewReader(body))
 	if err != nil {
 		return nil, err
 	}
