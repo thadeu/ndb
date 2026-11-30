@@ -58,6 +58,7 @@ docs in `docs/dev/` describe what they built.
 | M30 | One URL: token and database | `tcp://:<token>@host:7070/<db>` in every SDK; many databases in one daemon (the `default` is the data dir of today); docs: `docs/dev/databases.md` (1.27.0) | done |
 | [M31](m31-replication.md) | Replication: one owner, local reads | `NDB_REPLICA_OF`: a copy on each VM reads local and forwards writes to the one owner (read your writes); `watch` and streams on the owner; manual promote; `GET /_replication` | in progress (all epics built on `feat/replication`; left: the runbook on 1billion) |
 | M32 | Hosting parts and the Elasticsearch door | for a daemon run by a host with env only: `tcp+tls://`, `NDB_TCP`, `backup_tcp`, restore at start (`NDB_RESTORE_URL`), `NDB_TOKENS`, the numbers of `GET /_replication` (done); `/_es` answers the Elasticsearch query and aggs DSL (not started) | in progress |
+| [M33](m33-shell.md) | Shell | `ndb shell [URL]`: an interactive client like `psql` (databases, collections, find/count/aggregate, writes with a confirm, drop many, watch, stats; history, tab completion, table or JSON output, multi-line, `-c` and stdin for scripts, `-read-only`); only existing routes | not started |
 | M17 | PITR and rename | restore a collection to an instant of the last day; rename to put it in place (1.2.3; at/to 1.2.4) | done |
 
 ## Next (after 0.1.2)
