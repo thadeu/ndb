@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.30.0] - 2026-11-30
+
 ## [1.29.0] - 2026-11-29
 
 ### Added
@@ -854,7 +856,8 @@ First release.
 - Release tooling: static binaries for Linux and macOS, multi-arch image at `ghcr.io/thadeu/ndb`.
 - Docs in `docs/dev/`, a docs site, and deploy examples (single VM, cross-VM with WireGuard).
 
-[Unreleased]: https://github.com/thadeu/ndb/compare/v1.29.0...HEAD
+[Unreleased]: https://github.com/thadeu/ndb/compare/v1.30.0...HEAD
+[1.30.0]: https://github.com/thadeu/ndb/compare/v1.29.0...v1.30.0
 [1.29.0]: https://github.com/thadeu/ndb/compare/v1.28.1...v1.29.0
 [1.28.1]: https://github.com/thadeu/ndb/compare/v1.28.0...v1.28.1
 [1.28.0]: https://github.com/thadeu/ndb/compare/v1.27.2...v1.28.0
