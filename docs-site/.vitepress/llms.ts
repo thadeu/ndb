@@ -22,6 +22,7 @@ export const llmsSummaries: Record<string, string> = {
   'clients/rails': 'The ndb-rails gem: Ndb::Record models (where, find_by, find, to_ndb, lookup, aggregate), Ndb::Streams classes in app/streams (append, perform, retry, perform_now), testing.',
   'clients/typescript': 'The TypeScript package @thadeu/ndb: typed collections, the query builder, aggregate, watch, streams with work (retry tiers, max age), and the ioredis and node-redis subpaths.',
   'clients/cli': 'The ndb CLI: serve, query, write and admin commands over the same HTTP API, for scripts.',
+  'clients/shell': 'ndb shell: an interactive client (find, count, insert, drop, watch) with confirms, history and a script mode.',
   examples: 'Five small programs that do the same work in Go, Ruby, TypeScript and curl.',
   'examples/crud': 'Insert, read, update with the _v guard, delete and count.',
   'examples/logs': 'Direct mode: query NDJSON files that other processes write, with no import.',

@@ -106,6 +106,9 @@ expect 200 "$(cat "$tmp/status")"
 
 call GET /_collections >/dev/null
 expect 200 "$(cat "$tmp/status")"
+
+shell_out="$("$tmp/ndb" shell "unix://$sock" -c 'count posts {}')" || fail "ndb shell: exit $?"
+[[ "$shell_out" == '{"count":'* ]] || fail "ndb shell count: $shell_out"
 [[ "$(cat "$tmp/body")" == *'"posts"'* ]] || fail "catalog list misses posts"
 
 call POST /nope/_search '{}' >/dev/null
