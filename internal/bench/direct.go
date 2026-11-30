@@ -17,7 +17,7 @@ import (
 //
 //  1. cold: the files are complete before ndb starts; ndb reads them all
 //     before it answers, so the start time is the load time;
-//  2. live: ndb starts on empty folders, then the app appends the cdrs in
+//  2. live: ndb starts on empty folders, then the app appends the orders in
 //     64 KiB writes (lines cut in two between writes) and starts a new
 //     file every 100k lines; the catch-up is how long ndb takes, after the
 //     last write, to have every line.
@@ -31,7 +31,7 @@ const (
 	directSample  = 1000
 )
 
-var directStatuses = []string{"answered", "answered", "answered", "busy", "failed", "no_answer"}
+var directStatuses = []string{"paid", "paid", "paid", "pending", "failed", "refunded"}
 
 func directPlan(n int) []planned {
 	sec := func(s float64) time.Duration { return time.Duration(s * float64(time.Second)) }
@@ -64,18 +64,18 @@ func directCold(dir string, n, users int) []string {
 	writeUsers(filepath.Join(base, "files", "users"), users)
 	written.Add(int64(users))
 
-	cdrs := filepath.Join(base, "files", "cdrs")
-	check(os.MkdirAll(cdrs, 0o755))
+	orders := filepath.Join(base, "files", "orders")
+	check(os.MkdirAll(orders, 0o755))
 
 	for f, from := 0, 0; from < n; f, from = f+1, from+directPerFile {
 		to := min(from+directPerFile, n)
-		path := filepath.Join(cdrs, fmt.Sprintf("cdrs-%03d.ndjson", f))
+		path := filepath.Join(orders, fmt.Sprintf("orders-%03d.ndjson", f))
 
-		check(os.WriteFile(path, cdrLines(from, to, users), 0o644))
+		check(os.WriteFile(path, orderLines(from, to, users), 0o644))
 		written.Add(int64(to - from))
 	}
 
-	prog.end(fmt.Sprintf("%d cdrs and %d users, %s", n, users, du(filepath.Join(base, "files"))))
+	prog.end(fmt.Sprintf("%d orders and %d users, %s", n, users, du(filepath.Join(base, "files"))))
 
 	d := directDaemon(base)
 
@@ -92,12 +92,12 @@ func directCold(dir string, n, users int) []string {
 
 	prog.step("direct: settle", nil)
 
-	settle := d.settle("/cdrs")
+	settle := d.settle("/orders")
 
 	prog.end("seals done")
 
 	lines := []string{
-		fmt.Sprintf("| direct cold start | %d cdrs and %d users read in %.1f s (%.0f lines/s), %d missing |", n, users, took.Seconds(), float64(n+users)/took.Seconds(), missing),
+		fmt.Sprintf("| direct cold start | %d orders and %d users read in %.1f s (%.0f lines/s), %d missing |", n, users, took.Seconds(), float64(n+users)/took.Seconds(), missing),
 		fmt.Sprintf("| direct settle | seals done %.0f s after the start (the reads below wait for them) |", settle.Seconds()),
 	}
 
@@ -108,14 +108,14 @@ func directCold(dir string, n, users int) []string {
 	return lines
 }
 
-// directLive starts ndb on the users only, then appends the cdrs.
+// directLive starts ndb on the users only, then appends the orders.
 func directLive(dir string, n, users int) []string {
 	base := filepath.Join(dir, "direct-live")
 
 	writeUsers(filepath.Join(base, "files", "users"), users)
 
-	cdrs := filepath.Join(base, "files", "cdrs")
-	check(os.MkdirAll(cdrs, 0o755))
+	orders := filepath.Join(base, "files", "orders")
+	check(os.MkdirAll(orders, 0o755))
 
 	d := directDaemon(base)
 	d.start()
@@ -131,7 +131,7 @@ func directLive(dir string, n, users int) []string {
 	for f, from := 0, 0; from < n; f, from = f+1, from+directPerFile {
 		to := min(from+directPerFile, n)
 
-		appendChunked(filepath.Join(cdrs, fmt.Sprintf("cdrs-%03d.ndjson", f)), cdrLines(from, to, users))
+		appendChunked(filepath.Join(orders, fmt.Sprintf("orders-%03d.ndjson", f)), orderLines(from, to, users))
 		appended.Add(int64(to - from))
 	}
 
@@ -146,7 +146,7 @@ func directLive(dir string, n, users int) []string {
 	caught := time.Now()
 
 	for time.Since(caught) < 2*time.Minute {
-		have.Store(int64(d.count("/cdrs")))
+		have.Store(int64(d.count("/orders")))
 
 		if have.Load() >= int64(n) {
 			break
@@ -163,7 +163,7 @@ func directLive(dir string, n, users int) []string {
 	record("direct.live_catchup_ms", float64(catchUp.Milliseconds()))
 
 	return []string{
-		fmt.Sprintf("| direct live | %d cdrs appended in %.1f s (64 KiB writes, a new file every %dk lines); every line in %.1f s after the last write, %d missing |",
+		fmt.Sprintf("| direct live | %d orders appended in %.1f s (64 KiB writes, a new file every %dk lines); every line in %.1f s after the last write, %d missing |",
 			n, wrote.Seconds(), directPerFile/1000, catchUp.Seconds(), missing),
 	}
 }
@@ -179,10 +179,10 @@ func directDaemon(base string) *daemon {
     write: direct
     path: %s/users/*.ndjson
     indexes: [plan]
-  cdrs:
+  orders:
     write: direct
-    path: %s/cdrs/*.ndjson
-    time: started_at
+    path: %s/orders/*.ndjson
+    time: created_at
     indexes: [user_id, status]
 `, files, files)
 
@@ -191,14 +191,14 @@ func directDaemon(base string) *daemon {
 	return &daemon{dir: base, ready: 10 * time.Minute}
 }
 
-// directMissing is how many lines are not documents: the cdrs and users
-// short of their counts, and the sampled cdr ids that are not found.
+// directMissing is how many lines are not documents: the orders and users
+// short of their counts, and the sampled order ids that are not found.
 func (d *daemon) directMissing(n, users int) int {
-	missing := max(n-d.count("/cdrs"), 0) + max(users-d.count("/users"), 0)
+	missing := max(n-d.count("/orders"), 0) + max(users-d.count("/users"), 0)
 	r := rand.New(rand.NewPCG(5, 5))
 
 	for range directSample {
-		if code, _, _ := d.call("GET", fmt.Sprintf("/cdrs/_doc/cdr-%07d", r.IntN(n)), nil); code != 200 {
+		if code, _, _ := d.call("GET", fmt.Sprintf("/orders/_doc/order-%07d", r.IntN(n)), nil); code != 200 {
 			missing++
 		}
 	}
@@ -233,8 +233,8 @@ func writeUsers(dir string, users int) {
 	check(os.WriteFile(filepath.Join(dir, "users.ndjson"), []byte(b.String()), 0o644))
 }
 
-// cdrLines are the cdrs from to to, in time order over yesterday.
-func cdrLines(from, to, users int) []byte {
+// orderLines are the orders from to to, in time order over yesterday.
+func orderLines(from, to, users int) []byte {
 	r := rand.New(rand.NewPCG(uint64(from), 11))
 	day := yesterday()
 
@@ -243,14 +243,11 @@ func cdrLines(from, to, users int) []byte {
 	for i := from; i < to; i++ {
 		at := day.Add(time.Duration(float64(i) / float64(directPerFile*10) * float64(24*time.Hour)))
 		status := directStatuses[r.IntN(len(directStatuses))]
-		dur := 0
+		items := 1 + r.IntN(5)
+		total := items * (500 + r.IntN(20000))
 
-		if status == "answered" {
-			dur = 5 + r.IntN(900)
-		}
-
-		fmt.Fprintf(&b, `{"_id":"cdr-%07d","user_id":"user-%06d","status":%q,"duration":%d,"started_at":%q,"caller":"+5511%08d","callee":"+55%010d","cost":%.4f}`+"\n",
-			i, r.IntN(users), status, dur, at.Format(time.RFC3339), r.IntN(1e8), r.IntN(1e9), float64(dur)*0.0012)
+		fmt.Fprintf(&b, `{"_id":"order-%07d","user_id":"user-%06d","status":%q,"items":%d,"total":%d,"currency":"USD","created_at":%q}`+"\n",
+			i, r.IntN(users), status, items, total, at.Format(time.RFC3339))
 	}
 
 	return []byte(b.String())
@@ -277,15 +274,15 @@ func appendChunked(path string, data []byte) {
 	check(f.Close())
 }
 
-// directProbes are the reads of the cdrs and their users.
+// directProbes are the reads of the orders and their users.
 func directProbes() []probe {
 	return []probe{
-		{"get a cdr by id", "GET", "/cdrs/_doc/cdr-0000123", ""},
-		{"last 20 cdrs of a user (indexed user_id)", "POST", "/cdrs/_search", `{"query":{"user_id":"user-000042"},"sort":{"started_at":-1},"limit":20}`},
-		{"count of the answered cdrs (indexed status)", "POST", "/cdrs/_count", `{"query":{"status":"answered"}}`},
-		{"count of all cdrs", "POST", "/cdrs/_count", `{}`},
-		{"talk time per user, top 10", "POST", "/cdrs/_aggregate", `{"pipeline":[{"$match":{"status":"answered"}},{"$group":{"_id":"$user_id","total":{"$sum":"$duration"}}},{"$sort":{"total":-1}},{"$limit":10}]}`},
-		{"100 failed cdrs with their user (belongs_to)", "POST", "/cdrs/_search", `{"query":{"status":"failed"},"limit":100,"lookup":{"user":{"belongs_to":"users","fk":"user_id"}}}`},
-		{"20 pro users with their last 5 cdrs (has_many)", "POST", "/users/_search", `{"query":{"plan":"pro"},"limit":20,"lookup":{"cdrs":{"has_many":"cdrs","fk":"user_id","sort":{"started_at":-1},"limit":5}}}`},
+		{"get an order by id", "GET", "/orders/_doc/order-0000123", ""},
+		{"last 20 orders of a user (indexed user_id)", "POST", "/orders/_search", `{"query":{"user_id":"user-000042"},"sort":{"created_at":-1},"limit":20}`},
+		{"count of the paid orders (indexed status)", "POST", "/orders/_count", `{"query":{"status":"paid"}}`},
+		{"count of all orders", "POST", "/orders/_count", `{}`},
+		{"revenue per user, top 10", "POST", "/orders/_aggregate", `{"pipeline":[{"$match":{"status":"paid"}},{"$group":{"_id":"$user_id","total":{"$sum":"$total"}}},{"$sort":{"total":-1}},{"$limit":10}]}`},
+		{"100 failed orders with their user (belongs_to)", "POST", "/orders/_search", `{"query":{"status":"failed"},"limit":100,"lookup":{"user":{"belongs_to":"users","fk":"user_id"}}}`},
+		{"20 pro users with their last 5 orders (has_many)", "POST", "/users/_search", `{"query":{"plan":"pro"},"limit":20,"lookup":{"orders":{"has_many":"orders","fk":"user_id","sort":{"created_at":-1},"limit":5}}}`},
 	}
 }

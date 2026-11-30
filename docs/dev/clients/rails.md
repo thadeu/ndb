@@ -73,7 +73,7 @@ end
 class Call < Ndb::Record
   attribute :status, :string, index: true
   attribute :caller, :string, unique: true
-  attribute :duration, :integer
+  attribute :total, :integer
   attribute :at, :datetime, time: true
   attribute :expires_at, :datetime, expires: true
   attribute :recording, :blob
@@ -107,10 +107,10 @@ end
 ## Insert, find, update, delete
 
 ```ruby
-call = Call.create!(_id: "c1", status: "answered", caller: "a", at: Time.now.utc)
-Call.create!([{ _id: "c2", status: "failed", caller: "b" }, { _id: "c3", status: "answered", caller: "c" }])
+call = Call.create!(_id: "c1", status: "paid", caller: "a", at: Time.now.utc)
+Call.create!([{ _id: "c2", status: "failed", caller: "b" }, { _id: "c3", status: "paid", caller: "c" }])
 
-call = Call.new(_id: "c4", status: "answered", caller: "d")
+call = Call.new(_id: "c4", status: "paid", caller: "d")
 call.save          # false when invalid
 call.save!         # raises Ndb::RecordInvalid
 
@@ -299,7 +299,7 @@ puts Call.where(status: "failed").to_ndb(pretty: true)
 ```
 
 ```ruby
-Call.where(status: "answered")
+Call.where(status: "paid")
 Call.where(status: %w[answered failed])      # $in
 Call.where(duration: 30..60)                 # $gte and $lte
 Call.where(duration: 30..)                   # $gte
@@ -311,15 +311,15 @@ Call.where.not(status: "failed")             # $ne, $nin, $exists
 Call.where(status: "failed").or(Call.where(duration: 60..))
 Call.where("$or" => [{ status: "failed" }, { duration: { "$gt" => 50 } }])
 
-Call.where(status: "answered")
+Call.where(status: "paid")
     .order(at: :desc, _id: :asc)
     .limit(50)
     .offset(100)
     .to_a
 
-Call.where(status: "answered").pluck(:_id)         # one field: an array of values
-Call.where(status: "answered").pluck(:_id, :status) # several: an array of arrays
-Call.where(status: "answered").first(5)
+Call.where(status: "paid").pluck(:_id)         # one field: an array of values
+Call.where(status: "paid").pluck(:_id, :status) # several: an array of arrays
+Call.where(status: "paid").first(5)
 Call.where(status: "failed").exists?
 Call.exists?("c1")                           # by id; exists?(status: "failed") takes conditions
 ```
@@ -399,17 +399,17 @@ LogArchive.where(lvl: "error").count
 ### Count
 
 ```ruby
-Call.where(status: "answered").count
+Call.where(status: "paid").count
 ```
 
 ### Cursor pagination
 
 ```ruby
-relation = Call.where(status: "answered").order(:_id).limit(100)
+relation = Call.where(status: "paid").order(:_id).limit(100)
 rows = relation.to_a
 token = relation.next_cursor   # nil on the last page
 
-Call.where(status: "answered").order(:_id).limit(100).after(token).to_a
+Call.where(status: "paid").order(:_id).limit(100).after(token).to_a
 ```
 
 A token works only with the same `where` and `order`. Another query shape raises `InvalidCursor`.
@@ -417,7 +417,7 @@ A token works only with the same `where` and `order`. Another query shape raises
 To walk every row, use `find_each`. It follows the cursor in batches (default 1000):
 
 ```ruby
-Call.where(status: "answered").find_each(batch_size: 500) { |call| puts call._id }
+Call.where(status: "paid").find_each(batch_size: 500) { |call| puts call._id }
 
 Call.in_batches(of: 500) { |batch| batch.each { |call| ... } }
 ```
@@ -442,46 +442,46 @@ In Rails the relations are associations on the model, with the Rails names and c
 class User < Ndb::Record
   attribute :name, :string
 
-  has_many :cdrs                # cdrs.user_id -> users._id
+  has_many :orders                # orders.user_id -> users._id
   has_one :profile              # profiles.user_id -> users._id
 end
 
-class Cdr < Ndb::Record
+class Order < Ndb::Record
   attribute :user_id, :string
-  attribute :duration, :integer
+  attribute :total, :integer
 
-  belongs_to :user              # cdrs.user_id -> users._id
+  belongs_to :user              # orders.user_id -> users._id
 end
 
-User.where(plan: "pro").includes(:cdrs, :profile).each do |user|
-  user.cdrs.sum(&:duration)     # loaded with the users, in the same call
+User.where(plan: "pro").includes(:orders, :profile).each do |user|
+  user.orders.sum(&:total)     # loaded with the users, in the same call
 end
 
-Cdr.order(at: :desc).limit(50).includes(:user).map { |cdr| cdr.user.name }
+Order.order(at: :desc).limit(50).includes(:user).map { |order| order.user.name }
 ```
 
 Each association is a method, made by the declaration. Without `includes`, it loads on first use, with one more call for each record (the N+1 of ActiveRecord):
 
 ```ruby
-cdr = Cdr.find("x1")
-cdr.user                        # finds the user now: User.find_by(_id: cdr.user_id)
-cdr.user                        # the same object, no call
+order = Order.find("x1")
+order.user                        # finds the user now: User.find_by(_id: order.user_id)
+order.user                        # the same object, no call
 ```
 
 ### has_many is a relation
 
-`user.cdrs` is an `Ndb::Relation`, as in ActiveRecord: lazy and chainable. A builder on it is a new query, scoped to the user:
+`user.orders` is an `Ndb::Relation`, as in ActiveRecord: lazy and chainable. A builder on it is a new query, scoped to the user:
 
 ```ruby
 user = User.find("u1")
 
-user.cdrs.where(status: "answered").order(at: :desc).limit(10).to_a
-user.cdrs.count                 # a count in the daemon
-user.cdrs.each { |cdr| ... }    # loads once, then reads from memory
+user.orders.where(status: "paid").order(at: :desc).limit(10).to_a
+user.orders.count                 # a count in the daemon
+user.orders.each { |order| ... }    # loads once, then reads from memory
 
-User.includes(:cdrs).each do |u|
-  u.cdrs.size                   # loaded with the users: no call
-  u.cdrs.where(status: "missed").count   # a builder queries again
+User.includes(:orders).each do |u|
+  u.orders.size                   # loaded with the users: no call
+  u.orders.where(status: "pending").count   # a builder queries again
 end
 ```
 
@@ -490,10 +490,10 @@ end
 An association is kept on the record for the key it was read with:
 
 ```ruby
-cdr.user                        # Ana
-cdr.user_id = "u2"
-cdr.user                        # the foreign key changed: reads again, Bruno
-cdr.reload                      # reads the document; every association loads again on next use
+order.user                        # Ana
+order.user_id = "u2"
+order.user                        # the foreign key changed: reads again, Bruno
+order.reload                      # reads the document; every association loads again on next use
 ```
 
 ### What is inferred
@@ -502,9 +502,9 @@ Nothing needs to be said when the names follow Rails:
 
 | Declaration | Class | Foreign key | Primary key | Match |
 |---|---|---|---|---|
-| `User has_many :cdrs` | `Cdr` (`"cdrs".singularize.camelize`) | `user_id`, on each CDR | `_id`, on the user | `cdrs.user_id == users._id` |
+| `User has_many :orders` | `Order` (`"orders".singularize.camelize`) | `user_id`, on each order | `_id`, on the user | `orders.user_id == users._id` |
 | `User has_one :profile` | `Profile` | `user_id`, on the profile | `_id` | `profiles.user_id == users._id` |
-| `Cdr belongs_to :user` | `User` | `user_id`, on the CDR | `_id`, on the user | `cdrs.user_id == users._id` |
+| `Order belongs_to :user` | `User` | `user_id`, on the order | `_id`, on the user | `orders.user_id == users._id` |
 
 The foreign key of a `has_many` or `has_one` is named after the model that declares it (`User` → `user_id`), and lives on the other side; the one of a `belongs_to` is named after the association (`:user` → `user_id`) and lives on this side. The collection is the `collection_name` of the class.
 
@@ -514,12 +514,12 @@ A value you pass always wins over the inference:
 
 ```ruby
 class User < Ndb::Record
-  has_many :cdrs, fk: :account_id                     # cdrs.account_id -> users._id
-  has_many :calls, class_name: "CDR", fk: :account_id # an acronym class
+  has_many :orders, fk: :account_id                     # orders.account_id -> users._id
+  has_many :purchases, class_name: "SKU", fk: :account_id # an acronym class
 end
 
-class Cdr < Ndb::Record
-  belongs_to :caller, class_name: "User", fk: :account_id
+class Order < Ndb::Record
+  belongs_to :buyer, class_name: "User", fk: :account_id
   belongs_to :plan, fk: :plan_code, pk: :code         # plans.code instead of _id
 end
 ```
@@ -535,11 +535,11 @@ end
 | `pk:` / `primary_key:` | all | the field it points to (default `_id`) |
 | `sort:` | `has_many`, `has_one` | `sort: { at: -1 }` |
 | `limit:` | `has_many` | per record, 1 to 1000 (default 100) |
-| `where:` | `has_many`, `has_one` | filter the other side: `where: { status: "answered" }` |
+| `where:` | `has_many`, `has_one` | filter the other side: `where: { status: "paid" }` |
 | `dependent:` | `has_many`, `has_one` | on `destroy` of this record: `:destroy` destroys each other record (callbacks run), `:delete_all` deletes them in one call (no callbacks) |
 
 ```ruby
-has_many :recent_cdrs, class_name: "Cdr", sort: { at: -1 }, limit: 20, where: { status: "answered" }
+has_many :recent_orders, class_name: "Order", sort: { at: -1 }, limit: 20, where: { status: "paid" }
 ```
 
 ### Nested
@@ -552,12 +552,12 @@ Order.includes(:customer, items: :product).to_a
 
 ### Index
 
-`has_many` and `has_one` put the foreign key of the other model (`cdrs.user_id`) in the indexes of that model. So `Cdr.where(user_id: id).delete_all` works from the first use of `Cdr`, when the model with the `has_many` is loaded. With lazy loading (development), declare it on the other model too: `attribute :user_id, :string, index: true`. A `belongs_to` with `pk:` other than `_id` needs that field indexed on the other model (`attribute :code, :string, index: true`).
+`has_many` and `has_one` put the foreign key of the other model (`orders.user_id`) in the indexes of that model. So `Order.where(user_id: id).delete_all` works from the first use of `Order`, when the model with the `has_many` is loaded. With lazy loading (development), declare it on the other model too: `attribute :user_id, :string, index: true`. A `belongs_to` with `pk:` other than `_id` needs that field indexed on the other model (`attribute :code, :string, index: true`).
 
 ### Limits
 
-- Associations read; they do not write: no `user.cdrs << cdr`, `build`, `dependent:` or `counter_cache`.
-- No `joins(...).where` (filtering users by their CDRs); query the CDRs and read `user_id`.
+- Associations read; they do not write: no `user.orders << order`, `build`, `dependent:` or `counter_cache`.
+- No `joins(...).where` (filtering users by their orders); query the orders and read `user_id`.
 - `Ndb::LookupError` for a bad relation, a missing index or more than 10 000 documents in one answer.
 
 ## Aggregate
@@ -565,12 +565,12 @@ Order.includes(:customer, items: :product).to_a
 Relations have simple group calculations. Each one is one aggregate request.
 
 ```ruby
-Call.group(:status).count            # => {"answered" => 2, "failed" => 1}
+Call.group(:status).count            # => {"paid" => 2, "failed" => 1}
 Call.group(:status).sum(:duration)
 Call.group(:status, :caller).count   # keys are arrays
 Order.where(status: "paid").unwind(:items).group("items.sku").sum("items.qty")   # one row per element of items ($unwind)
 Order.unwind(:items).count           # the elements, not the orders; unwind is for the aggregates only
-Call.where(status: "answered").average(:duration)
+Call.where(status: "paid").average(:duration)
 Call.minimum(:duration)
 Call.maximum(:duration)
 Call.sum(:duration)
@@ -610,7 +610,7 @@ A watch streams the changes of a collection to a named consumer: first the event
 client = Ndb::Rails.client
 
 begin
-  client.watch(Call.collection_name, "relay", query: { status: "answered" }) do |event|
+  client.watch(Call.collection_name, "relay", query: { status: "paid" }) do |event|
     # event has "pos", "op" ("put", "del" or "truncate"), "_id", "_v" and "doc"
     handle(event)
 
@@ -1228,7 +1228,7 @@ The consumer runs in `bundle exec ndb streams`. The refresh goes to every web pr
 Large values live in the blob store. The document keeps only a reference (`$blob`, `size`, `type`).
 
 ```ruby
-call = Call.new(_id: "c1", status: "answered", caller: "a",
+call = Call.new(_id: "c1", status: "paid", caller: "a",
                 recording: File.open("call.wav"))   # an IO or a String
 call.save!                                          # uploads the blob, then saves
 

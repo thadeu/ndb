@@ -215,7 +215,7 @@ func TestOfflineRestoreGivesSameResults(t *testing.T) {
 func TestOnlineBackupOfAPartitionedCollection(t *testing.T) {
 	db := open(t, cfg(t.TempDir(), nil))
 
-	def, err := db.EnsurePartitioned(catalog.Def{Name: "cdrs", Time: "ts", PartitionBy: "month"})
+	def, err := db.EnsurePartitioned(catalog.Def{Name: "orders", Time: "ts", PartitionBy: "month"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -237,7 +237,7 @@ func TestOnlineBackupOfAPartitionedCollection(t *testing.T) {
 		t.Fatalf("backup: %v", err)
 	}
 
-	if strings.Contains(buf.String(), `{"_section":"wal","collection":"cdrs"}`) {
+	if strings.Contains(buf.String(), `{"_section":"wal","collection":"orders"}`) {
 		t.Fatalf("the logical collection has a wal section:\n%s", buf.String())
 	}
 
@@ -249,11 +249,11 @@ func TestOnlineBackupOfAPartitionedCollection(t *testing.T) {
 
 	restored := open(t, cfg(dest, nil))
 
-	if _, ok := restored.Partitioned("cdrs"); !ok {
+	if _, ok := restored.Partitioned("orders"); !ok {
 		t.Fatal("the logical definition is not restored")
 	}
 
-	if got := ids(t, mustGet(t, restored, "cdrs-2026-11")); !got["c1"] {
+	if got := ids(t, mustGet(t, restored, "orders-2026-11")); !got["c1"] {
 		t.Fatalf("the partition is not restored: %v", got)
 	}
 }

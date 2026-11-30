@@ -81,9 +81,9 @@ type Options struct {
 	// Concurrent: clients that read at the same time (1, 3 and 10).
 	Concurrent bool
 
-	// Direct: users and cdrs in NDJSON files that ndb tails (write:
+	// Direct: users and orders in NDJSON files that ndb tails (write:
 	// direct), read at start and appended live, then read. DirectRows is
-	// the number of cdrs (users are a tenth).
+	// the number of orders (users are a tenth).
 	Direct     bool
 	DirectRows int
 
