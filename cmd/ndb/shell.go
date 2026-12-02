@@ -41,6 +41,9 @@ type shell struct {
 	yes      bool
 	readOnly bool
 
+	// sql is the SQL mode (\sql, -sql).
+	sql bool
+
 	// ask reads the answer of a confirm. It is nil with no terminal: a
 	// command that must ask then fails.
 	ask func(prompt string) (string, error)
@@ -66,6 +69,7 @@ func shellMain(args []string, in io.Reader, out, errOut io.Writer) error {
 	readOnly := fl.Bool("read-only", false, "refuse insert, update, delete, truncate and drop")
 	file := fl.String("f", "", "run the commands of this file")
 	keepGoing := fl.Bool("continue", false, "in a script, go on after an error (exit 1 at the end)")
+	sqlMode := fl.Bool("sql", false, "start in SQL mode (\\sql)")
 
 	var commands listFlag
 
@@ -77,7 +81,7 @@ func shellMain(args []string, in io.Reader, out, errOut io.Writer) error {
 	}
 
 	if len(pos) > 1 {
-		return errors.New("usage: ndb shell [URL] [-c cmd]... [-f file] [-yes] [-read-only] [-continue] [-json]")
+		return errors.New("usage: ndb shell [URL] [-c cmd]... [-f file] [-sql] [-yes] [-read-only] [-continue] [-json]")
 	}
 
 	if len(pos) == 1 {
@@ -112,6 +116,7 @@ func shellMain(args []string, in io.Reader, out, errOut io.Writer) error {
 		mode:         "table",
 		yes:          *yes,
 		readOnly:     *readOnly,
+		sql:          *sqlMode,
 		watchContext: interruptContext,
 		colls:        map[string][]string{},
 	}
@@ -122,7 +127,14 @@ func shellMain(args []string, in io.Reader, out, errOut io.Writer) error {
 
 	switch {
 	case len(commands) > 0:
-		return s.script(strings.NewReader(strings.Join(commands, "\n")), *keepGoing)
+		sep := "\n"
+
+		if s.sql {
+			// A ; ends a SQL statement, so each -c is one statement.
+			sep = ";\n"
+		}
+
+		return s.script(strings.NewReader(strings.Join(commands, sep)), *keepGoing)
 	case *file != "":
 		f, err := os.Open(*file)
 		if err != nil {
@@ -189,7 +201,7 @@ func (s *shell) script(src io.Reader, keepGoing bool) error {
 
 		buf.WriteString(line + "\n")
 
-		if shellOpen(buf.String()) {
+		if s.incomplete(buf.String()) {
 			continue
 		}
 
@@ -215,6 +227,16 @@ func (s *shell) script(src io.Reader, keepGoing bool) error {
 
 	if err := sc.Err(); err != nil {
 		return fmt.Errorf("shell: %w", err)
+	}
+
+	if buf.Len() > 0 && s.sqlLine(buf.String()) {
+		if err := s.exec(buf.String()); err != nil && !errors.Is(err, errShellQuit) {
+			_, _ = fmt.Fprintln(s.errOut, shellErrorLine(err))
+
+			failed++
+		}
+
+		buf.Reset()
 	}
 
 	if buf.Len() > 0 {
@@ -296,7 +318,7 @@ func (s *shell) interactive(in, out *os.File) error {
 	var buf strings.Builder
 
 	for {
-		prompt := s.database() + "> "
+		prompt := s.prompt()
 
 		if buf.Len() > 0 {
 			prompt = "...> "
@@ -322,9 +344,13 @@ func (s *shell) interactive(in, out *os.File) error {
 			return err
 		}
 
+		if buf.Len() == 0 && strings.TrimSpace(line) == "" {
+			continue
+		}
+
 		buf.WriteString(line + "\n")
 
-		if shellOpen(buf.String()) {
+		if s.incomplete(buf.String()) {
 			continue
 		}
 

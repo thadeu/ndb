@@ -1,6 +1,6 @@
 # M34 — SQL in the shell
 
-Status: not started · Release: minor (`tag(minor):`) · Depends on: M33 (shell) · Docs: `docs/dev/clients/shell.md`, `docs-site/llms-agents.md`
+Status: done · Release: minor (`tag(minor):`) · Depends on: M33 (shell) · Docs: `docs/dev/clients/shell.md`, `docs-site/llms-agents.md`
 
 ## Goal
 
@@ -92,34 +92,34 @@ Errors give the column: `error: sql: column 23: want a value after '>='`.
 ## Epics
 
 ### E34.1 — Lexer and parser
-- [ ] Test (table): tokens of strings with `''`, numbers, names with `-` and `*`, `"quoted.fields"`, operators, keywords in any case.
-- [ ] Test (table): SQL → JSON for each row of the translation table (select, where, order, limit, count, group by).
-- [ ] Test: precedence of `not`, `and`, `or` and parentheses.
-- [ ] Test: each "not supported" form gives its error with the column; no request goes out.
-- [ ] Build `cmd/ndb/sql.go` (lexer, parser, translation to a route + body).
+- [x] Test (table): tokens of strings with `''`, numbers, names with `-` and `*`, `"quoted.fields"`, operators, keywords in any case.
+- [x] Test (table): SQL → JSON for each row of the translation table (select, where, order, limit, count, group by).
+- [x] Test: precedence of `not`, `and`, `or` and parentheses.
+- [x] Test: each "not supported" form gives its error with the column; no request goes out.
+- [x] Build `cmd/ndb/sql.go` (lexer, parser, translation to a route + body).
 
 ### E34.2 — FROM with a database
-- [ ] Test: `from production.logs-2026-*` sends `Ndb-Database: production` and the pattern; the session database does not change.
-- [ ] Test: `a.b.c`, `Bad.coll` and an empty name give a client error.
+- [x] Test: `from production.logs-2026-*` sends `Ndb-Database: production` and the pattern; the session database does not change.
+- [x] Test: `a.b.c`, `Bad.coll` and an empty name give a client error.
 
 ### E34.3 — The mode in the shell
-- [ ] Test: `\sql` toggles the mode and the prompt; meta commands still work in it.
-- [ ] Test: a statement on many lines ends at `;` or an empty line.
-- [ ] Test: `-sql -c '...'` and `-sql -f file` run in script mode (NDJSON output, exit 1 at the first error).
-- [ ] Test: `\explain` prints the route and the body and sends no request.
-- [ ] Test: tab completion after `from` gives the collections (and `<db>.` the collections of that database).
+- [x] Test: `\sql` toggles the mode and the prompt; meta commands still work in it.
+- [x] Test: a statement on many lines ends at `;` or an empty line.
+- [x] Test: `-sql -c '...'` and `-sql -f file` run in script mode (NDJSON output, exit 1 at the first error).
+- [x] Test: `\explain` prints the route and the body and sends no request.
+- [x] Test: tab completion after `from` gives the collections (and `<db>.` the collections of that database).
 
 ### E34.4 — Writes
-- [ ] Test: `update` and `delete` ask the confirm of M33; `-yes` skips it; `-read-only` refuses before a request.
-- [ ] Test: `insert ... values` with one row sends `_doc`, with many rows `_bulk`.
+- [x] Test: `update` and `delete` ask the confirm of M33; `-yes` skips it; `-read-only` refuses before a request.
+- [x] Test: `insert ... values` with one row sends `_doc`, with many rows `_bulk`.
 
 ### E34.5 — Docs
-- [ ] `docs/dev/clients/shell.md`: a "SQL mode" section with:
+- [x] `docs/dev/clients/shell.md`: a "SQL mode" section with:
   - **Examples:** turn the mode on and off (`\sql`, `-sql`), select with `where`, `order by` and `limit`, `count(*)`, `group by`, `from <db>.<pattern>`, `\explain`, a script with `-sql -f`, and `update` / `delete` with the confirm.
   - **The translation table** (SQL → route and JSON).
   - **Limitations:** no `join`, subquery, `union`, `having`, `distinct`, `as`, expressions or functions in `where`; no SQL in the API, the SDKs or the devtools; no transactions (each statement is one request); `like` is a regex scan that does not use an index; results are the JSON documents, not SQL rows (fields can be missing or nested).
   - **Dangers:** `update` and `delete` change **every** document that matches (there is no `limit` on writes); a `delete` or `update` with no `where` changes the whole collection; a pattern in `from` (`logs-*`) writes to many collections; `<db>.` writes to another database than the one in the prompt; `-yes` in a script skips every confirm. Advice: run `\explain` first, use `-read-only` to look at production, and run `count(*)` with the same `where` before a write.
-- [ ] `docs-site/llms-agents.md`: one line: SQL is only in the shell; the API is JSON.
+- [x] `docs-site/llms-agents.md`: one line: SQL is only in the shell; the API is JSON.
 
 ## Release
 

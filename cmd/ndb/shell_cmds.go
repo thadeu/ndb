@@ -25,6 +25,8 @@ const shellHelp = `Meta commands:
   \x                  switch between table and JSON output
   \json               print raw NDJSON
   \refresh            reload the names for tab completion
+  \sql                switch SQL mode on or off (-sql at start)
+  \explain <sql>      print the request of a SQL statement; send nothing
   \q                  quit (or Ctrl-D)
 
 Commands (JSON values as typed; the daemon checks them):
@@ -40,6 +42,13 @@ Commands (JSON values as typed; the daemon checks them):
   drop <coll|pattern>...
   watch <coll> [query]          Ctrl-C stops it
   stats [coll]
+
+SQL mode (end a statement with ; or an empty line):
+  select a, b | * | count(*) from [<db>.]<coll|pattern>
+    [where ...] [group by ...] [order by a desc] [limit n] [offset n]
+  update <coll> set a = 1 [where ...]        asks first: every match
+  delete from <coll> [where ...]             asks first: every match
+  insert into <coll> (a, b) values (1, 'x'), ...
 `
 
 // shellWrites are the verbs that -read-only refuses.
@@ -47,7 +56,7 @@ var shellWrites = map[string]bool{"insert": true, "update": true, "delete": true
 
 // shellVerbs are the words that tab completes first.
 var shellVerbs = []string{
-	"\\c", "\\d", "\\dt", "\\json", "\\l", "\\q", "\\refresh", "\\x", "\\?",
+	"\\c", "\\d", "\\dt", "\\explain", "\\json", "\\l", "\\q", "\\refresh", "\\sql", "\\x", "\\?",
 	"aggregate", "count", "delete", "drop", "find", "get", "help", "insert", "select", "stats", "truncate", "update", "watch",
 }
 
@@ -59,6 +68,14 @@ var shellCollVerbs = map[string]bool{
 
 // exec runs one command.
 func (s *shell) exec(line string) error {
+	if s.sqlLine(line) {
+		return s.execSQL(line)
+	}
+
+	if rest, ok := strings.CutPrefix(strings.TrimSpace(line), "\\explain"); ok && (rest == "" || rest[0] == ' ' || rest[0] == '\n') {
+		return s.explain(rest)
+	}
+
 	toks, err := splitShell(line)
 	if err != nil {
 		return fmt.Errorf("client: %w", err)
@@ -89,6 +106,10 @@ func (s *shell) exec(line string) error {
 	case "\\json":
 		s.mode = "ndjson"
 		s.println("output: ndjson")
+
+		return nil
+	case "\\sql":
+		s.toggleSQL()
 
 		return nil
 	case "\\refresh":
@@ -366,12 +387,17 @@ func (s *shell) count(args []shellToken) error {
 		body["query"] = q
 	}
 
+	return s.countCall(collPath(coll)+"/_count", body)
+}
+
+// countCall prints a count: the number on a terminal, else the JSON.
+func (s *shell) countCall(path string, body any) error {
 	data, err := json.Marshal(body)
 	if err != nil {
 		return err
 	}
 
-	r, err := s.c.call(http.MethodPost, collPath(coll)+"/_count", data)
+	r, err := s.c.call(http.MethodPost, path, data)
 	if err != nil {
 		return err
 	}
@@ -955,7 +981,22 @@ func (s *shell) complete(line string, pos int, key rune) (string, int, bool) {
 
 	var cands []string
 
+	if s.sqlLine(head) {
+		list, prefix, ok := s.completeSQL(fields)
+
+		if !ok {
+			return "", 0, false
+		}
+
+		for _, c := range list {
+			cands = append(cands, prefix+c)
+		}
+
+		fields = []string{"", ""}
+	}
+
 	switch {
+	case cands != nil:
 	case len(fields) == 1:
 		cands = shellVerbs
 	case len(fields) == 2 && fields[0] == "\\c":
