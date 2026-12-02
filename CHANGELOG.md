@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.31.1] - 2026-12-02
+
 ### Added
 
 - **Shell: SQL mode.** `\sql` (or `-sql`) turns on a small SQL that the shell translates to the JSON of the routes of today: `select` (fields, `*`, `count(*)`, `group by` with `sum`, `avg`, `min`, `max`), `where` (`= != < <= > >= in between like ilike is null and or not`), `order by`, `limit`, `offset`, `update ... set`, `delete from`, `insert into ... values`. `from <db>.<coll>` uses another database for one statement. `\explain <sql>` prints the request and sends nothing. `update` and `delete` change every match and always ask first. Only the shell: the HTTP API and the SDKs stay JSON. See `docs/dev/clients/shell.md#sql-mode`.
@@ -873,7 +875,8 @@ First release.
 - Release tooling: static binaries for Linux and macOS, multi-arch image at `ghcr.io/thadeu/ndb`.
 - Docs in `docs/dev/`, a docs site, and deploy examples (single VM, cross-VM with WireGuard).
 
-[Unreleased]: https://github.com/thadeu/ndb/compare/v1.31.0...HEAD
+[Unreleased]: https://github.com/thadeu/ndb/compare/v1.31.1...HEAD
+[1.31.1]: https://github.com/thadeu/ndb/compare/v1.31.0...v1.31.1
 [1.31.0]: https://github.com/thadeu/ndb/compare/v1.30.1...v1.31.0
 [1.30.1]: https://github.com/thadeu/ndb/compare/v1.30.0...v1.30.1
 [1.30.0]: https://github.com/thadeu/ndb/compare/v1.29.0...v1.30.0
