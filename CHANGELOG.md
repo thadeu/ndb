@@ -10,10 +10,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - **Shell: SQL mode.** `\sql` (or `-sql`) turns on a small SQL that the shell translates to the JSON of the routes of today: `select` (fields, `*`, `count(*)`, `group by` with `sum`, `avg`, `min`, `max`), `where` (`= != < <= > >= in between like ilike is null and or not`), `order by`, `limit`, `offset`, `update ... set`, `delete from`, `insert into ... values`. `from <db>.<coll>` uses another database for one statement. `\explain <sql>` prints the request and sends nothing. `update` and `delete` change every match and always ask first. Only the shell: the HTTP API and the SDKs stay JSON. See `docs/dev/clients/shell.md#sql-mode`.
 
-### Fixed
-
-- **CLI and Go SDK over `tcp+tls`:** they ask only for `http/1.1` in ALPN, so a TLS proxy that offers `h2` (Ndb Cloud) does not break the connection (1.30.1).
-
 ## [1.31.0] - 2026-12-02
 
 ### Added
@@ -22,6 +18,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Docs:** `docs/dev/clients/shell-examples.md`, examples of each shell command with the SQL that does the same.
 
 ## [1.30.1] - 2026-12-02
+
+### Fixed
+
+- **CLI and Go SDK over `tcp+tls`:** they ask only for `http/1.1` in ALPN, so a TLS proxy that offers `h2` (Ndb Cloud) does not break the connection.
 
 ## [1.30.0] - 2026-11-30
 
