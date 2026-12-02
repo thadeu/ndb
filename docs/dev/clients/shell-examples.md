@@ -1,6 +1,6 @@
 # Shell examples
 
-Examples for each command of [`ndb shell`](shell.md), with the SQL that does the same. Copy a line, change the names, and run it.
+Examples for each command of [`ndb shell`](shell.md), with the SQL that does the same. Copy a line, change the names, and run it. To type the SQL itself, use [SQL mode](shell.md#sql-mode) (`\sql`).
 
 The examples use two collections: `orders` (`_id`, `customer_id`, `status`, `total`, `items`, `tags`, `created_at`) and `customers` (`_id`, `name`, `email`, `city`).
 

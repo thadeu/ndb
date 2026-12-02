@@ -15,7 +15,7 @@ default> drop 'logs-2025-*'
 Type 3 to drop them: 3
 ```
 
-New to it, or from SQL? [Shell examples](shell-examples.md) has examples of each command, with the SQL that does the same.
+New to it, or from SQL? [Shell examples](shell-examples.md) has examples of each command, with the SQL that does the same. You can also type a small SQL in [SQL mode](#sql-mode) (`\sql`).
 
 ## Connect
 
@@ -55,9 +55,107 @@ One command per line. A JSON value starts with `{` or `[` and ends at its closin
 | `watch <coll> [query]` | `POST /{coll}/_watch` (Ctrl-C stops it) |
 | `stats [coll]` | `GET /_stats` (with a name, only its row) |
 
-Other meta commands: `\x` switches between a table and pretty JSON, `\json` prints raw NDJSON, `\refresh` reloads the names for tab completion, `\?` prints the help, `\q` quits.
+Other meta commands: `\x` switches between a table and pretty JSON, `\json` prints raw NDJSON, `\refresh` reloads the names for tab completion, `\sql` turns [SQL mode](#sql-mode) on and off, `\explain <sql>` prints the request of a SQL statement, `\?` prints the help, `\q` quits.
 
 `watch` reads the changes from now, as the consumer `ndb-shell`. It never sends `_ack`.
+
+## SQL mode
+
+`\sql` turns on a small SQL. The shell translates each statement to the JSON of the routes above and sends it. The daemon has no SQL: it gets the same requests as from `find`, `count`, `aggregate`, `update`, `delete` and `insert`, and it checks them. SQL is only in the shell. The HTTP API, the SDKs and the devtools of Ndb Cloud use JSON.
+
+```
+billion> \sql
+sql mode: on (end a statement with ; or an empty line; \sql to leave)
+billion (sql)> select call_id, status from calls
+...> where status = 'done' and at >= 'now-1d'
+...> order by at desc limit 5;
+billion (sql)> select count(*) from calls where status in ('open', 'busy');
+billion (sql)> select status, count(*), avg(duration) from calls
+...> where at >= 'now-7d/d' group by status order by count(*) desc;
+billion (sql)> select * from production.logs-2026-* where level = 'error' limit 20;
+billion (sql)> \explain select * from calls where caller like '5511%';
+POST /calls/_search
+{"query":{"caller":{"$regex":"^5511"}}}
+billion (sql)> \sql
+sql mode: off
+billion>
+```
+
+- `\sql` turns the mode on and off. `-sql` starts the shell in it, also with `-c` and `-f`.
+- A statement ends with `;` or with an empty line. The lines between show the `...>` prompt.
+- Meta commands (`\l`, `\c`, `\dt`, `\q`) work in SQL mode.
+- `\explain <sql>` prints the route and the JSON body, and sends nothing. It works in both modes. Use it to learn the JSON of the API.
+- Tab completes `select`, `update`, `delete`, `insert`, then a collection after `from`, `into` and `update`. After `<db>.` it completes the collections of that database.
+
+### Names and values
+
+- `from <coll>` uses the database of the session (the prompt). `from <db>.<coll>` uses `<db>` for this statement only: the prompt does not change. Names have no `.`, so the first `.` always splits the database and the collection.
+- A collection pattern (`logs-2026-*`) needs no quotes. Each row has a `_coll` field.
+- Strings are `'text'` (`''` is a quote). A field with a dot path is `a.b` or `"a.b"`.
+- Values: numbers, `'strings'`, `true`, `false`, `null`, and a JSON value (`tags = ["a"]`).
+- Date math (`'now-7d/d'`) is a string: the daemon reads it, as in a JSON query.
+- Key words are not case-sensitive (`SELECT` = `select`). Names are.
+
+### Translation
+
+| SQL | Route and JSON |
+|---|---|
+| `select * from c` / `select a, b from c` | `POST /c/_search`; `fields: ["a","b"]` |
+| `where` | `query` |
+| `a = 1`, `!=` or `<>`, `<`, `<=`, `>`, `>=` | `{"a":1}`, `$ne`, `$lt`, `$lte`, `$gt`, `$gte` |
+| `in (...)`, `not in (...)` | `$in`, `$nin` |
+| `between x and y` | `$gte` and `$lte` |
+| `like 'ab%'`, `ilike` | `$regex` (`%` = `.*`, `_` = one character, anchored; `ilike` adds `$options: "i"`) |
+| `is null`, `is not null` | `$exists: false`, `$exists: true` |
+| `and`, `or`, `not`, `( )` | `$and`, `$or`, `$not` (`not` > `and` > `or`) |
+| `order by a desc, b` | `sort: {"a":-1,"b":1}` |
+| `limit n offset m` | `limit`, `skip` |
+| `select count(*) from c where ...` | `POST /c/_count` |
+| `group by` with `count(*)`, `sum(f)`, `avg(f)`, `min(f)`, `max(f)` | `POST /c/_aggregate`: `$match`, `$group`, `$sort`, `$skip`, `$limit` |
+| `update c set a = 1, b = 'x' where ...` | `POST /c/_update_by_query`: `$set`, `many: true` |
+| `delete from c where ...` | `POST /c/_delete_by_query`: `many: true` |
+| `insert into c (a, b) values (1, 'x')` | `POST /c/_doc`; more rows: `POST /c/_bulk` |
+
+After `group by`, the group value is in `_id` (one field), or in `_id.<field>` (many fields). An aggregate is named `count`, `sum_<field>`, `avg_<field>`, `min_<field>` or `max_<field>`. `order by` takes a group field or an aggregate of the select (`order by count(*) desc`).
+
+### Limitations
+
+- No `join`, subquery, `union`, `having`, `distinct`, `as`, `case`, or `create`/`alter`/`drop table`. Use `lookup` in a JSON `find` for related documents, and leave SQL mode for `drop` and `truncate`.
+- No functions or math in `where` or `select` (`lower(a)`, `a + 1`). Only `count(*)`, `sum`, `avg`, `min` and `max`, with `group by` (`count(*)` also alone).
+- A field is compared with a value, not with another field (`a = b` is an error).
+- No transactions: each statement is one request.
+- `like` is a regex. Only a fixed start (`'ab%'`) can use an index. `'%ab'`, `ilike` and `not like` read every document.
+- The result is the JSON documents, not SQL rows: a field can be missing, nested or an array.- `is null` means "the field is missing". `a = null` matches only an explicit `null`.
+- A collection pattern only reads. An `update`, `delete` or `insert` on `logs-*` gets `pattern_read_only`.
+- An error that the shell finds sends nothing: `error: client: sql: column 17: join is not supported`.
+
+### Dangers
+
+SQL writes look small, but they change many documents:
+
+- **`update` and `delete` change every document that matches**, not one. They send `many: true`, and there is no `limit` on a write. The shell asks you to type the collection name first. `-yes` skips that question, also in a script.
+- **A wrong `where` is a big write.** `where status = 'done' or id = 'a'` matches all `done` documents. Check the precedence: `and` binds before `or`, so add `( )`.
+- **`<db>.` writes in another database** than the one in the prompt. `delete from production.calls where ...` deletes in `production`, also when the prompt shows `staging`.
+- **No undo.** A deleted document is gone. Only a [backup or PITR](../pitr.md) brings it back.
+
+The daemon refuses some writes: an empty filter (`delete from calls`, `empty_filter`), a filter on no index (`unindexed_many`), and a pattern (`pattern_read_only`). Do not trust only these guards: a filter on an indexed field can still match all documents.
+
+Before a write:
+
+1. Run `select count(*) from <coll> where <the same where>` and check the number.
+2. Run `\explain <the write>` and read the JSON.
+3. To only look at production data, start the shell with `-read-only`: it refuses `update`, `delete` and `insert` before a request.
+
+### Scripts
+
+```
+$ ndb shell -sql -c "select count(*) from calls where status = 'open'"
+{"count":1234}
+
+$ ndb shell -sql -read-only -f report.sql
+```
+
+With `-c`, each `-c` is one statement. In a file or stdin, end each statement with `;` or an empty line. `update` and `delete` in a script need `-yes`.
 
 ## Keys
 
@@ -83,7 +181,8 @@ The history is in `~/.ndb_history`, or in the file of `NDB_HISTORY` (an empty va
 - The token is never in the prompt, the banner, the history or an error: you see `tcp://***@host:port`.
 - `drop`, `truncate`, `delete ... many`, `update ... many` and a `delete` with an empty query ask you to type the collection name. For more than one collection, type the count. A wrong answer sends nothing.
 - `-yes` skips the questions. With no terminal and no `-yes`, these commands fail.
-- `-read-only` refuses `insert`, `update`, `delete`, `truncate` and `drop` before a request. It is a guard for people, not security: the token decides what a client can do.
+- In [SQL mode](#sql-mode), `update` and `delete` always ask, because they change every match.
+- `-read-only` refuses `insert`, `update`, `delete`, `truncate` and `drop` (also in SQL) before a request. It is a guard for people, not security: the token decides what a client can do.
 
 ## Script mode
 
