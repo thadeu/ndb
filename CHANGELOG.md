@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.31.0] - 2026-12-02
+
 ### Added
 
 - **Shell:** `select` is the same command as `find` (`select comments {} sort {"updated_at": -1} limit 10`), for people who come from SQL. Tab completes it too.
@@ -863,7 +865,8 @@ First release.
 - Release tooling: static binaries for Linux and macOS, multi-arch image at `ghcr.io/thadeu/ndb`.
 - Docs in `docs/dev/`, a docs site, and deploy examples (single VM, cross-VM with WireGuard).
 
-[Unreleased]: https://github.com/thadeu/ndb/compare/v1.30.1...HEAD
+[Unreleased]: https://github.com/thadeu/ndb/compare/v1.31.0...HEAD
+[1.31.0]: https://github.com/thadeu/ndb/compare/v1.30.1...v1.31.0
 [1.30.1]: https://github.com/thadeu/ndb/compare/v1.30.0...v1.30.1
 [1.30.0]: https://github.com/thadeu/ndb/compare/v1.29.0...v1.30.0
 [1.29.0]: https://github.com/thadeu/ndb/compare/v1.28.1...v1.29.0
