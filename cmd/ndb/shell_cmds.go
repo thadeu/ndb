@@ -29,6 +29,7 @@ const shellHelp = `Meta commands:
 
 Commands (JSON values as typed; the daemon checks them):
   find <coll> [query] [sort {..}] [limit n] [skip n]
+  select <coll> ...             the same as find
   count <coll> [query]
   aggregate <coll> [pipeline]
   get <coll> <_id>
@@ -47,13 +48,13 @@ var shellWrites = map[string]bool{"insert": true, "update": true, "delete": true
 // shellVerbs are the words that tab completes first.
 var shellVerbs = []string{
 	"\\c", "\\d", "\\dt", "\\json", "\\l", "\\q", "\\refresh", "\\x", "\\?",
-	"aggregate", "count", "delete", "drop", "find", "get", "help", "insert", "stats", "truncate", "update", "watch",
+	"aggregate", "count", "delete", "drop", "find", "get", "help", "insert", "select", "stats", "truncate", "update", "watch",
 }
 
 // shellCollVerbs take a collection name as the first argument.
 var shellCollVerbs = map[string]bool{
 	"\\d": true, "aggregate": true, "count": true, "delete": true, "drop": true, "find": true, "get": true,
-	"insert": true, "stats": true, "truncate": true, "update": true, "watch": true,
+	"insert": true, "select": true, "stats": true, "truncate": true, "update": true, "watch": true,
 }
 
 // exec runs one command.
@@ -109,7 +110,7 @@ func (s *shell) exec(line string) error {
 
 func (s *shell) execData(verb string, args []shellToken) error {
 	switch verb {
-	case "find":
+	case "find", "select":
 		return s.find(args)
 	case "count":
 		return s.count(args)

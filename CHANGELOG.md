@@ -6,6 +6,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- **Shell:** `select` is the same command as `find` (`select comments {} sort {"updated_at": -1} limit 10`), for people who come from SQL. Tab completes it too.
+- **Docs:** `docs/dev/clients/shell-examples.md`, examples of each shell command with the SQL that does the same.
+
 ## [1.30.1] - 2026-12-02
 
 ## [1.30.0] - 2026-11-30

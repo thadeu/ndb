@@ -180,6 +180,7 @@ func TestShellReadRoutes(t *testing.T) {
 		{"\\d calls", "GET", "/calls", ""},
 		{`find calls {"s":"done"} sort {"at":-1} limit 5 skip 2`, "POST", "/calls/_search", `{"limit":5,"query":{"s":"done"},"skip":2,"sort":{"at":-1}}`},
 		{"find calls", "POST", "/calls/_search", "{}"},
+		{`select calls {"s":"done"} sort {"at":-1} limit 5`, "POST", "/calls/_search", `{"limit":5,"query":{"s":"done"},"sort":{"at":-1}}`},
 		{`count calls {"s":"open"}`, "POST", "/calls/_count", `{"query":{"s":"open"}}`},
 		{`aggregate calls [{"$group":{"_id":"$s"}}]`, "POST", "/calls/_aggregate", `{"pipeline":[{"$group":{"_id":"$s"}}]}`},
 		{"get calls a/b", "GET", "/calls/_doc/a%2Fb", ""},

@@ -15,6 +15,8 @@ default> drop 'logs-2025-*'
 Type 3 to drop them: 3
 ```
 
+New to it, or from SQL? [Shell examples](shell-examples.md) has examples of each command, with the SQL that does the same.
+
 ## Connect
 
 `ndb shell [URL]`. The URL is the same as for the other [CLI](cli.md#connect-and-flags) commands: `unix:///path`, `tcp://[:<token>@]host:port[/<db>]`, `tcp+tls://...` or `https://...`. You can also use `-url`, `NDB_URL`, `NDB_TOKEN` and `-config`.
@@ -41,6 +43,7 @@ One command per line. A JSON value starts with `{` or `[` and ends at its closin
 | `\dt [pattern]` | `GET /_collections` |
 | `\d <coll>` | `GET /{coll}` |
 | `find <coll> [query] [sort {..}] [limit n] [skip n]` | `POST /{coll}/_search` |
+| `select <coll> ...` | the same as `find` |
 | `count <coll> [query]` | `POST /{coll}/_count` |
 | `aggregate <coll> [pipeline]` | `POST /{coll}/_aggregate` |
 | `get <coll> <_id>` | `GET /{coll}/_doc/{id}` |
