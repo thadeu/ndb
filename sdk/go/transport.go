@@ -3,6 +3,7 @@ package ndb
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -144,6 +145,11 @@ func Connect(addr string, opts ...ConnectOption) (*DB, error) {
 	db.userAgent = userAgent(db.userAgentSuffix)
 
 	tr := http.DefaultTransport.(*http.Transport).Clone()
+
+	// The daemon speaks HTTP/1.1. Ask only for it in ALPN, so a TLS proxy
+	// that offers h2 (Caddy layer4) does not break the request.
+	tr.ForceAttemptHTTP2 = false
+	tr.TLSClientConfig = &tls.Config{NextProtos: []string{"http/1.1"}}
 
 	tr.MaxConnsPerHost = db.maxConns
 	tr.MaxIdleConnsPerHost = max(db.maxConns, 16)

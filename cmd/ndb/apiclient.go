@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -120,7 +121,7 @@ func newAPIClient(rawURL string) (*apiClient, error) {
 		scheme = "https"
 	}
 
-	c := &apiClient{base: scheme + "://" + u.Host, token: token, hc: &http.Client{Transport: withUserAgent(http.DefaultTransport)}, timeout: defaultCallTimeout}
+	c := &apiClient{base: scheme + "://" + u.Host, token: token, hc: &http.Client{Transport: withUserAgent(http1Transport())}, timeout: defaultCallTimeout}
 	c.database = database
 
 	return c, nil
@@ -355,6 +356,17 @@ var errNoDaemon = errors.New("no running daemon answers")
 // ndb-cli/<version> (<go version>; <os>/<arch>).
 func userAgent() string {
 	return fmt.Sprintf("ndb-cli/%s (%s; %s/%s)", version, runtime.Version(), runtime.GOOS, runtime.GOARCH)
+}
+
+// http1Transport is the default transport that asks only for HTTP/1.1.
+// The daemon speaks HTTP/1.1; a TLS proxy in front of it that offers h2 in
+// ALPN (Caddy layer4) would make the request fail.
+func http1Transport() *http.Transport {
+	tr := http.DefaultTransport.(*http.Transport).Clone()
+	tr.ForceAttemptHTTP2 = false
+	tr.TLSClientConfig = &tls.Config{NextProtos: []string{"http/1.1"}}
+
+	return tr
 }
 
 // agentTransport sets the User-Agent of every request of the CLI.
