@@ -117,6 +117,9 @@ export class Collection {
   private def: CollectionDef
   private prepared: Promise<void> | null = null
 
+  // The insertion counter of each open write transaction.
+  private seqs = new WeakMap<StoreTx, number>()
+
   constructor(
     private db: Ndb,
     name: string,
@@ -274,7 +277,7 @@ export class Collection {
 
     const expires = this.expiresAt(opts.expireIn)
 
-    return this.db.write(async (t, changes) => {
+    return this.write(async (t, changes) => {
       const out: WriteResult[] = []
 
       for (const input of docs) {
@@ -311,7 +314,7 @@ export class Collection {
     const guard = opts.guard ? this.guardQuery(opts.guard) : null
     const expires = this.expiresAt(opts.expireIn)
 
-    return this.db.write(async (t, changes) => {
+    return this.write(async (t, changes) => {
       const old = await t.get(this.name, id)
 
       if (!old || !this.visible(old.doc)) {
@@ -339,7 +342,7 @@ export class Collection {
 
     const expires = this.expiresAt(opts.expireIn)
 
-    return this.db.write(async (t, changes) => {
+    return this.write(async (t, changes) => {
       const hits = await this.matches(t, q, opts.many === true)
 
       if (hits.length === 0) {
@@ -369,7 +372,7 @@ export class Collection {
   async delete(id: string): Promise<DeleteResult> {
     await this.prepare()
 
-    return this.db.write(async (t, changes) => {
+    return this.write(async (t, changes) => {
       const old = await t.get(this.name, id)
 
       if (!old) {
@@ -389,7 +392,7 @@ export class Collection {
 
     await this.prepare()
 
-    return this.db.write(async (t, changes) => {
+    return this.write(async (t, changes) => {
       const hits = await this.matches(t, q, opts.many === true)
 
       for (const rec of hits) {
@@ -404,7 +407,7 @@ export class Collection {
   /** truncate removes every document and keeps the definition. */
   async truncate(): Promise<void> {
     await this.prepare()
-    await this.db.write(async (t, changes) => {
+    await this.write(async (t, changes) => {
       await t.clear(this.name)
       await t.ixClear(this.name)
       changes.push({ op: 'truncate', coll: this.name })
@@ -413,7 +416,7 @@ export class Collection {
 
   /** drop removes the documents, the indexes and the counters of the collection. */
   async drop(): Promise<void> {
-    await this.db.write(async (t, changes) => {
+    await this.write(async (t, changes) => {
       await t.clear(this.name)
       await t.ixClear(this.name)
       await t.setMeta('ix:' + this.name, null)
@@ -428,11 +431,39 @@ export class Collection {
     const q = filter ? parseWhere(filter, this.queryOptions()) : null
 
     return this.db.listen(this.name, (c) => {
-      if (!q || c.op === 'truncate' || (c.doc && q.match(c.doc))) {
+      if (!q || c.op === 'truncate') {
         fn(c)
+
+        return
       }
+
+      if (c.doc) {
+        if (q.match(c.doc)) {
+          fn(c)
+        }
+
+        return
+      }
+
+      // A big document from another tab comes with no doc. A delete can not be read
+      // any more, so it goes to the watcher; an insert or update is read from the store.
+      if (c.op === 'delete') {
+        fn(c)
+
+        return
+      }
+
+      void this.get(c._id!).then(
+        (doc) => {
+          if (doc && q.match(doc)) {
+            fn({ ...c, doc })
+          }
+        },
+        () => undefined,
+      )
     })
   }
+
 
   /** sweep deletes the documents that are expired or past the retention. It gives their number. */
   async sweep(): Promise<number> {
@@ -446,7 +477,7 @@ export class Collection {
 
     const q = parseWhere(hidden.length === 1 ? hidden[0]! : { $or: hidden }, this.queryOptions())
 
-    return this.db.write(async (t, changes) => {
+    return this.write(async (t, changes) => {
       const recs = (await t.all(this.name)).filter((r) => q.match(r.doc))
 
       for (const rec of recs) {
@@ -654,18 +685,36 @@ export class Collection {
       }
     }
 
-    let seq = old?.seq
-
-    if (seq === undefined) {
-      seq = ((await t.getMeta('seq:' + this.name)) as number | undefined ?? 0) + 1
-      await t.setMeta('seq:' + this.name, seq)
-    }
+    const seq = old?.seq ?? (await this.nextSeq(t))
 
     const rec: Rec = { id, seq, v: (old?.v ?? 0) + 1, doc }
 
     await t.put(this.name, rec)
 
     return rec
+  }
+
+  /** write runs fn in a write transaction and keeps the insertion counter at its end. */
+  private write<T>(fn: (t: StoreTx, changes: Change[]) => Promise<T>): Promise<T> {
+    return this.db.write(async (t, changes) => {
+      const out = await fn(t, changes)
+      const last = this.seqs.get(t)
+
+      if (last !== undefined) {
+        await t.setMeta('seq:' + this.name, last)
+      }
+
+      return out
+    })
+  }
+
+  /** nextSeq is the next insertion position: the counter is read once per transaction. */
+  private async nextSeq(t: StoreTx): Promise<number> {
+    const last = this.seqs.get(t) ?? (((await t.getMeta('seq:' + this.name)) as number | undefined) ?? 0)
+
+    this.seqs.set(t, last + 1)
+
+    return last + 1
   }
 
   private async remove(t: StoreTx, rec: Rec): Promise<void> {
@@ -780,7 +829,7 @@ export class Collection {
   private async syncIndexes(): Promise<void> {
     const want = { fields: this.indexFields(), time: this.def.time ?? '', expires: this.def.expiresField ?? '' }
 
-    await this.db.write(async (t) => {
+    await this.write(async (t) => {
       const have = (await t.getMeta('ix:' + this.name)) as typeof want | null | undefined
       const sameTime = have && have.time === want.time && have.expires === want.expires
       const built = sameTime ? have.fields : []

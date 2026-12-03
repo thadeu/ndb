@@ -11,7 +11,7 @@
  * read, so the first client render matches the server HTML.
  */
 
-import { createContext, createElement, type ReactNode, useContext, useMemo, useSyncExternalStore } from 'react'
+import { createContext, createElement, type ReactNode, useContext, useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import type { AggregateOptions, Collection, SearchBody, SearchResult } from './collection.js'
 import type { Ndb } from './ndb.js'
 import type { Doc } from './value.js'
@@ -52,16 +52,23 @@ class LiveQuery<T> {
   private run = 0
   private queued = false
 
+  /** filter limits the changes that read again (null: all); prev keeps its data while this one loads. */
   constructor(
     private coll: Collection,
     private load: () => Promise<T>,
-  ) {}
+    private filter: Doc | null = null,
+    prev?: Live<T>,
+  ) {
+    if (prev?.data !== undefined) {
+      this.state = { data: prev.data, loading: true, error: null }
+    }
+  }
 
   subscribe = (fn: () => void): (() => void) => {
     this.listeners.add(fn)
 
     if (!this.stop) {
-      this.stop = this.coll.watch(null, () => this.refresh())
+      this.stop = this.coll.watch(this.filter, () => this.refresh())
       this.refresh()
     }
 
@@ -111,9 +118,10 @@ class LiveQuery<T> {
 
 const serverSnapshot = (): Live<never> => LOADING
 
-function useLive<T>(coll: string | Collection, key: string, load: (c: Collection) => Promise<T>): Live<T> {
+function useLive<T>(coll: string | Collection, key: string, load: (c: Collection) => Promise<T>, filter: Doc | null = null): Live<T> {
   const db = useContext(NdbContext)
   const name = typeof coll === 'string' ? coll : coll.name
+  const last = useRef<{ name: string; live: LiveQuery<T> } | null>(null)
 
   // The key holds the body: a new object with the same content does not read again.
   const live = useMemo(() => {
@@ -123,8 +131,14 @@ function useLive<T>(coll: string | Collection, key: string, load: (c: Collection
       throw new Error('ndb offline: a hook with a collection name needs an <NdbProvider db={db}> above it')
     }
 
-    return new LiveQuery(c, () => load(c))
+    const prev = last.current?.name === name ? last.current.live.snapshot() : undefined
+
+    return new LiveQuery(c, () => load(c), filter, prev)
   }, [db, name, key])
+
+  useEffect(() => {
+    last.current = { name, live }
+  }, [name, live])
 
   return useSyncExternalStore(live.subscribe, live.snapshot, serverSnapshot)
 }
@@ -159,7 +173,7 @@ export interface DocState<R> {
 
 /** useDoc gives one document by _id (null when there is none). */
 export function useDoc<R = Doc>(coll: string | Collection, id: string): DocState<R> {
-  const live = useLive(coll, id, (c) => c.get(id) as Promise<R | null>)
+  const live = useLive(coll, id, (c) => c.get(id) as Promise<R | null>, { _id: id })
 
   return { doc: live.data ?? null, loading: live.loading, error: live.error }
 }

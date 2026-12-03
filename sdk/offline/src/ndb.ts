@@ -31,6 +31,9 @@ export interface NdbOptions {
 
 type Listener = (c: Change) => void
 
+/** A change of a document bigger than this (JSON characters) goes to the other tabs with no doc. */
+const BROADCAST_DOC_MAX = 64 * 1024
+
 interface Channel {
   postMessage(msg: unknown): void
   close(): void
@@ -102,7 +105,7 @@ export class Ndb {
     const out = await this.tx(true, (t) => fn(t, changes))
 
     this.emit(changes)
-    this.channel?.postMessage(changes)
+    this.broadcast(changes)
 
     return out
   }
@@ -132,6 +135,27 @@ export class Ndb {
         }
       }
     }
+  }
+
+  /** broadcast sends the changes to the other tabs; a big document stays out, they read it from the store. */
+  private broadcast(changes: Change[]): void {
+    if (!this.channel || changes.length === 0) {
+      return
+    }
+
+    const slim = changes.map((c) => {
+      if (!c.doc || JSON.stringify(c.doc).length <= BROADCAST_DOC_MAX) {
+        return c
+      }
+
+      const out = { ...c }
+
+      delete out.doc
+
+      return out
+    })
+
+    this.channel.postMessage(slim)
   }
 
   private listenOthers(): void {

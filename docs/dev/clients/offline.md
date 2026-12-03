@@ -67,7 +67,7 @@ The definition of `db.collection(name, def)` has the keys of the daemon:
 
 - The values of the time field are RFC 3339 strings (`new Date().toISOString()`). `ttl`, `retention` and `expiresField` also take unix seconds; not milliseconds.
 - An index is built the first time the collection is used with it. An index that leaves the definition is removed.
-- Expired documents are not returned at once. They are deleted when the collection opens and then every `sweepEvery` ms.
+- From the instant a document expires, reads do not return it. It is deleted when the collection opens and then every `sweepEvery` ms.
 - `db.collection(name)` with no definition gives the collection as it was defined before.
 
 ## Write
@@ -154,7 +154,8 @@ stop()
 
 - `change.op` is `insert`, `update`, `delete` or `truncate`. `doc` is the document after the write (before it, for a delete).
 - The filter is matched on `doc`. A `null` filter gets every change.
-- The changes of the other tabs of the same database come too (`BroadcastChannel`).
+- The changes of the other tabs of the same database come too (`BroadcastChannel`). A document bigger than 64 KB (as JSON) goes to the other tabs with no `doc`: there, a watcher with a filter reads it from the store before it matches, and a watcher with no filter gets the change with no `doc`. A delete of such a document goes to every watcher, with no `doc`.
+- When another tab deletes the database (`destroy`), this tab closes its connection, so the delete is not blocked. The next call opens the database again.
 - There are no consumer positions, no `ack` and no replay: a closed tab does not get the changes it missed. Read again with `search` when the page opens.
 
 ## React and Next.js
@@ -196,7 +197,8 @@ function OpenTodos() {
 | `useNdb()` | the `Ndb` of the provider |
 
 - `coll` is a name (it needs `NdbProvider`) or a `Collection`.
-- A hook reads again after each write to its collection, in this tab or in another one. Many writes in one tick give one read.
+- A hook reads again after each write to its collection, in this tab or in another one. Many writes in one tick give one read. `useDoc` reads again only after a write to its document.
+- While a new body (or a new id) loads, the hook keeps the rows of the old one, with `loading: true`, so a list does not go empty at each key press. A read after a write does not set `loading`. With another collection, the hook starts with no rows.
 - A new body object with the same content does not read again.
 - On the server, the hooks give `loading: true` and do not read, so the first render on the client matches the HTML of the server.
 - Writes are plain calls: `await todos.update(id, { $set: { done: true } })`. The hooks see them.
@@ -211,7 +213,7 @@ import * as SQLite from 'expo-sqlite'
 const db = new Ndb('my-app', { store: new ExpoSqliteStore(SQLite) })
 ```
 
-`npx expo install expo-sqlite` first. You give the module to the store, so the package loads no native code of its own. The hooks are the same as on the web. The file of the database is `ndb-<name>.db`. A full app is in [`examples/offline-expo`](https://github.com/thadeu/ndb/tree/main/examples/offline-expo).
+`npx expo install expo-sqlite` first. The SQLite stores use the WAL journal: a write does not block the reads. You give the module to the store, so the package loads no native code of its own. The hooks are the same as on the web. The file of the database is `ndb-<name>.db`. A full app is in [`examples/offline-expo`](https://github.com/thadeu/ndb/tree/main/examples/offline-expo).
 
 ## React Native with no Expo
 

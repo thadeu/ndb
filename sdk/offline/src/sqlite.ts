@@ -33,6 +33,9 @@ export class SqliteStore implements Store {
   async open(name: string): Promise<void> {
     this.driver = await this.connect(name)
 
+    // WAL: a write does not block the reads, and a commit writes less to the disk.
+    await this.driver.all('PRAGMA journal_mode=WAL')
+
     for (const sql of SCHEMA) {
       await this.driver.run(sql)
     }

@@ -25,6 +25,7 @@ function done<T>(req: IDBRequest<T>): Promise<T> {
 export class IndexedDbStore implements Store {
   private db: IDBDatabase | null = null
   private name = ''
+  private closed = false
   private deps: IndexedDbDeps | null
   private queue: Promise<unknown> = Promise.resolve()
 
@@ -51,9 +52,18 @@ export class IndexedDbStore implements Store {
     }
 
     this.db = await done(req)
+    this.closed = false
+
+    // Another tab deletes the database or opens a new version: close, so it is not blocked.
+    // The next call opens the database again.
+    this.db.onversionchange = () => {
+      this.db?.close()
+      this.db = null
+    }
   }
 
   async close(): Promise<void> {
+    this.closed = true
     this.db?.close()
     this.db = null
   }
@@ -74,6 +84,10 @@ export class IndexedDbStore implements Store {
   }
 
   private async run<T>(write: boolean, fn: (t: StoreTx) => Promise<T>): Promise<T> {
+    if (!this.db && !this.closed && this.name) {
+      await this.open(this.name)
+    }
+
     if (!this.db) {
       throw new Error('ndb offline: the IndexedDB store is closed')
     }
