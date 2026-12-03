@@ -819,8 +819,12 @@ describe('stream delayed retry', () => {
     const second = new AbortController()
     const took: { who: string; at: number }[] = []
 
+    // claimIdleMs is well over the time of one run (a busy CI runner can take
+    // more than 100 ms from the claim to the ack, and then the other worker
+    // claims the entry again) and under the wait of 1500 ms, so an idle
+    // claim that took the waiting entry early would still fail the test.
     const runs = ['w1', 'w2'].map((who) => {
-      const opts = { blockMs: 50, claimIdleMs: 100, claimEveryMs: 100, retry: [1500], dueEveryMs: 50, signal: second.signal }
+      const opts = { blockMs: 50, claimIdleMs: 500, claimEveryMs: 100, retry: [1500], dueEveryMs: 50, signal: second.signal }
 
       return g.work(who, () => void took.push({ who, at: Date.now() }), opts)
     })

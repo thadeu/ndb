@@ -757,7 +757,11 @@ class StreamTest < Minitest::Test
 
     lock = Mutex.new
     runs = []
-    options = { block: 0.05, claim_idle: 0.1, claim_every: 0.05, retry: ->(_n) { 1.0 }, due_every: 0.02 }
+    # claim_idle is well over the time of one run (a busy CI runner takes
+    # more than 0.1 s from the claim to the ack, and then the other worker
+    # claims the entry again) and under the wait of 1 s, so an idle claim
+    # that took the waiting entry early would still fail the test.
+    options = { block: 0.05, claim_idle: 0.5, claim_every: 0.05, retry: ->(_n) { 1.0 }, due_every: 0.02 }
 
     handler = lambda do |name|
       lambda do |entry, n|

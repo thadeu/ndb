@@ -482,10 +482,14 @@ func TestStreamWorkRestartDoesNotTakeAWaitingEntry(t *testing.T) {
 
 	appendOrders(t, ctx, s, 1, 1)
 
+	// ClaimIdle is well over the time of one run (on a busy CI runner the
+	// claim and the ack can be more than 0.1 s apart, and then the other
+	// worker claims the entry again) and under the wait, so an idle claim
+	// that took the waiting entry early would still fail the test.
 	wait := 1500 * time.Millisecond
 	w := Work{
 		Block:     50 * time.Millisecond,
-		ClaimIdle: 100 * time.Millisecond,
+		ClaimIdle: 500 * time.Millisecond,
 		DueEvery:  20 * time.Millisecond,
 		Retry:     Tiers(wait),
 	}
