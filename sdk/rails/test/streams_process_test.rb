@@ -303,7 +303,7 @@ class StreamsProcessTest < Minitest::Test
         FixWriter.append(n: 1)
 
         sleep 1.1
-        File.write("#{consumer}", File.read("#{consumer}").sub("v1", "v2"))
+        File.write("#{consumer}", File.read("#{consumer}").sub('"v1 ', '"v2 '))
 
         FixWriter.append(n: 2)
       RUBY
