@@ -2,7 +2,7 @@ name: ghcr
 
 # The Docker image of a release, on GitHub Container Registry: the daemon
 # (ghcr.io/<owner>/ndb, built per platform and merged). The images ndb-ui
-# and ndb-stack are built in thadeu/ndb-cloud, after this one (see cloud.yml).
+# and ndb-stack are built in thadeu/ndb-cloud, after this one (run by hand there).
 
 on:
   # Called by CI (ci.yml) when the tests passed on a commit with a tag v*.

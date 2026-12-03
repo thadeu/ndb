@@ -5,7 +5,7 @@ One tag `vX.Y.Z` releases everything. Version 0.1.0 is used in all packages.
 | Artifact | Name | Workflow |
 |---|---|---|
 | Daemon binaries + checksums | GitHub Release | `release.yml` |
-| Console binaries | GitHub Release (`ndb-ui-*`), uploaded by `thadeu/ndb-cloud` | `cloud.yml` sends `ndb-release`; `release.yml` of `ndb-cloud` |
+| Console binaries | GitHub Release (`ndb-ui-*`), uploaded by `thadeu/ndb-cloud` | `release.yml` of `ndb-cloud`, run by hand |
 | Go SDK | tag `sdk/go/vX.Y.Z`, module `github.com/thadeu/ndb/sdk/go` | `release.yml` |
 | Go Redis adapter | tag `sdk/go/ndbredis/vX.Y.Z`, module `github.com/thadeu/ndb/sdk/go/ndbredis` (needs the Go SDK of the same release) | `release.yml` |
 | Images | `ghcr.io/thadeu/ndb` | `ghcr.yml` |
@@ -14,9 +14,11 @@ One tag `vX.Y.Z` releases everything. Version 0.1.0 is used in all packages.
 | npm | `@thadeu/ndb` | `publish.yml` (job `npm`, at the same time as `gems`) |
 | Docs site | Cloudflare Pages (project `ndb-docs`, via wrangler) | `docs.yml` (when the site changes, and on each `v*` tag from `ci.yml` to show the new version) |
 
-**One run does it all.** `make tag` pushes `main` and the tag, and ends at once. CI (`ci.yml`) tests the release commit; when the tests pass and the commit has a tag `v*`, its last jobs call `release.yml`, `ghcr.yml` and `publish.yml` for that tag, at the same time, in the same run. A failed test publishes nothing. So the tests run once, and a push to `main` with no tag runs only the tests. When `release.yml` and `ghcr.yml` are done, `cloud.yml` sends `ndb-release` to `thadeu/ndb-cloud`, which tests the console against the new ndb binary and publishes it. The run of a release commit is never cancelled by a newer push.
+**One run does it all.** `make tag` pushes `main` and the tag, and ends at once. CI (`ci.yml`) tests the release commit; when the tests pass and the commit has a tag `v*`, its last jobs call `release.yml`, `ghcr.yml` and `publish.yml` for that tag, at the same time, in the same run. A failed test publishes nothing. So the tests run once, and a push to `main` with no tag runs only the tests. The run of a release commit is never cancelled by a newer push.
 
 Each of the three can also run by hand (Actions, Run workflow, with the tag), for example to finish a publish that stopped halfway.
+
+**After each release: the console.** When `release.yml` and `ghcr.yml` of the tag are done, open `thadeu/ndb-cloud`, Actions, `release`, Run workflow, with the tag (`vX.Y.Z`). It tests the console against the new ndb binary and publishes `ndb-ui` (binaries in the ndb release, images `ndb-ui` and `ndb-stack`). Nothing in this repo starts it.
 
 ## One-time setup
 
@@ -25,7 +27,7 @@ Each of the three can also run by hand (Actions, Run workflow, with the tag), fo
 3. Cloudflare Pages: create the project `ndb-docs` (or let the first `wrangler pages deploy` create it), attach the custom domain, and add the repo secrets `CLOUDFLARE_API_TOKEN` (Pages: Edit) and `CLOUDFLARE_ACCOUNT_ID`.
 4. ghcr: after the first image push, open the package `ndb` under the profile Packages and set visibility to Public. Link it to the repository.
 5. Settings, Actions, General: allow workflows to have read and write permission (the Go tag step pushes a tag).
-6. The secret `NDB_CLOUD_DISPATCH_TOKEN`: a fine-grained token with Contents: write on `thadeu/ndb-cloud`, for `cloud.yml`. The setup of `ndb-cloud` is in its README.
+6. The console (`ndb-ui`, `ndb-stack`): nothing here starts its release. The setup of `ndb-cloud` is in its README. The secret `NDB_CLOUD_DISPATCH_TOKEN` is not used any more: delete it.
 
 ## Versions
 
