@@ -1,0 +1,11 @@
+{
+  "expo": {
+    "name": "ndb offline",
+    "slug": "ndb-offline-expo",
+    "version": "1.0.0",
+    "platforms": [
+      "ios",
+      "android"
+    ]
+  }
+}

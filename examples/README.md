@@ -10,6 +10,8 @@ Five runnable examples. The same scenario runs in Go, Ruby, TypeScript and `curl
 | `outbox` | a producer, and a consumer with `watch` + `query` + `ack` that resumes after a restart (at least once); a receipt per event `_id` makes the work safe to repeat | go, ruby, ts, curl |
 | `ttl-sessions` | `expires_field`: expired documents are hidden at once | go, ruby, ts, curl |
 
+`offline-expo` is a small Expo app for `@ndbcorp/offline` (the database on the phone). It needs no daemon, and it is not in `make check`: see its README.
+
 Not every SDK has every feature. The pages say where one is missing: the TypeScript SDK has no blobs (so there is no blobs example); the Rails example is only for `crud`.
 
 ## Run

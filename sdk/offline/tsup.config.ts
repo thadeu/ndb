@@ -9,6 +9,7 @@ export default defineConfig({
     memory: 'src/memory.ts',
     'expo-sqlite': 'src/expo-sqlite.ts',
     'op-sqlite': 'src/op-sqlite.ts',
+    react: 'src/react.ts',
   },
   format: ['esm', 'cjs'],
   dts: true,
