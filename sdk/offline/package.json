@@ -35,6 +35,46 @@
         "types": "./dist/index.d.cts",
         "default": "./dist/index.cjs"
       }
+    },
+    "./indexeddb": {
+      "import": {
+        "types": "./dist/indexeddb.d.ts",
+        "default": "./dist/indexeddb.js"
+      },
+      "require": {
+        "types": "./dist/indexeddb.d.cts",
+        "default": "./dist/indexeddb.cjs"
+      }
+    },
+    "./memory": {
+      "import": {
+        "types": "./dist/memory.d.ts",
+        "default": "./dist/memory.js"
+      },
+      "require": {
+        "types": "./dist/memory.d.cts",
+        "default": "./dist/memory.cjs"
+      }
+    },
+    "./expo-sqlite": {
+      "import": {
+        "types": "./dist/expo-sqlite.d.ts",
+        "default": "./dist/expo-sqlite.js"
+      },
+      "require": {
+        "types": "./dist/expo-sqlite.d.cts",
+        "default": "./dist/expo-sqlite.cjs"
+      }
+    },
+    "./op-sqlite": {
+      "import": {
+        "types": "./dist/op-sqlite.d.ts",
+        "default": "./dist/op-sqlite.js"
+      },
+      "require": {
+        "types": "./dist/op-sqlite.d.cts",
+        "default": "./dist/op-sqlite.cjs"
+      }
     }
   },
   "files": [
@@ -53,6 +93,7 @@
     "@stylistic/eslint-plugin": "^5.10.0",
     "@types/node": "^26.6.6",
     "eslint": "^10.14.0",
+    "fake-indexeddb": "^6.2.8",
     "tsup": "^9.0.0",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.72.1",
