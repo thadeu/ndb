@@ -1,6 +1,6 @@
 {
   "name": "@ndbcorp/offline",
-  "version": "1.31.1",
+  "version": "1.32.0",
   "description": "The ndb query language on the device: IndexedDB on the web, SQLite on React Native",
   "keywords": [
     "ndb",

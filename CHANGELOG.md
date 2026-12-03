@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.32.0] - 2026-12-03
+
 ### Added
 
 - **`@ndbcorp/offline`: ndb on the device.** A new npm package that runs the ndb query language in the browser (IndexedDB) and on the phone (SQLite: `ExpoSqliteStore`, `OpSqliteStore`), with no daemon: `insert`, `upsert`, `update` (with the `_v` guard), `updateBy`, `delete`, `deleteBy`, `get`, `search` (cursors, `count`, `per`), `aggregate`, `watch` (also between tabs), indexes, `unique`, `ttl`, `retention` and `expiresField`. React hooks in `@ndbcorp/offline/react` (`useSearch`, `useDoc`, `useAggregate`). It passes the shared cases of `spec/cases` on each store. A place for Dexie: see `docs/dev/clients/offline.md` and `docs/dev/clients/offline-dexie.md`. The sync with a daemon is the next step.
@@ -879,7 +881,8 @@ First release.
 - Release tooling: static binaries for Linux and macOS, multi-arch image at `ghcr.io/thadeu/ndb`.
 - Docs in `docs/dev/`, a docs site, and deploy examples (single VM, cross-VM with WireGuard).
 
-[Unreleased]: https://github.com/thadeu/ndb/compare/v1.31.1...HEAD
+[Unreleased]: https://github.com/thadeu/ndb/compare/v1.32.0...HEAD
+[1.32.0]: https://github.com/thadeu/ndb/compare/v1.31.1...v1.32.0
 [1.31.1]: https://github.com/thadeu/ndb/compare/v1.31.0...v1.31.1
 [1.31.0]: https://github.com/thadeu/ndb/compare/v1.30.1...v1.31.0
 [1.30.1]: https://github.com/thadeu/ndb/compare/v1.30.0...v1.30.1
