@@ -215,8 +215,8 @@ function OpenTodos() {
 
 ### E6 — First user: the Dev Tools of Ndb Cloud
 
-- [ ] Replace Dexie in `packages/ds/src/keep.js` of ndb-cloud: the text of the editor in a `kv` collection, the history in a `history` collection with indexes and a `ttl`.
-- [ ] Search in the history popup with a filter (by server, by path).
+- [x] Replace Dexie in `packages/ds/src/keep.js` of ndb-cloud: the text of the editor in a `kv` collection, the history in a `history` collection with an index and a `ttl`; the old Dexie data is copied once (ndb-cloud branch `feat/offline-keep`; it uses a local link until the package is on npm).
+- [x] Search in the history popup with a filter (by server, by path).
 
 ### E7 — Docs
 
