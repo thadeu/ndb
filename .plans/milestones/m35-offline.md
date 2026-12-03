@@ -184,7 +184,7 @@ function OpenTodos() {
 - [x] `sdk/offline` with pnpm, tsup (ESM + CJS + types), the subpath `exports`, the ESLint rules of the repo.
 - [x] `ci.yml`: one job (install, lint, typecheck, test, build), cheap like the `sdk/ts` job.
 - [x] `scripts/release.sh`: `sdk/offline/package.json` in `VERSION_FILES` and in the `trap`.
-- [x] `publish.yml`: an `npm (@ndbcorp/offline)` job with its own secret `NPM_TOKEN_NDBCORP` (skip a version that is on npm; `--access public`).
+- [x] `publish.yml`: an `npm (@ndbcorp/offline)` job with the secret `NPM_TOKEN` (the same token publishes `@thadeu` and `@ndbcorp`) (skip a version that is on npm; `--access public`).
 
 ### E2 — Store contract, MemoryStore, IndexedDbStore
 

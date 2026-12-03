@@ -2,8 +2,8 @@ name: publish
 
 # The SDK packages of a release, on their registries: the gems ndb and
 # ndb-rails on rubygems.org, and @thadeu/ndb and @ndbcorp/offline on npm.
-# @ndbcorp/offline uses its own token (NPM_TOKEN_NDBCORP). The jobs run at the
-# same time. There are no tests here: CI calls this workflow only after its
+# Both npm packages use the secret NPM_TOKEN (its token can publish to the
+# scopes @thadeu and @ndbcorp). The jobs run at the same time. There are no tests here: CI calls this workflow only after its
 # tests passed on the release commit.
 
 on:
@@ -175,7 +175,7 @@ jobs:
         working-directory: sdk/offline
         shell: bash
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN_NDBCORP }}
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           if [ -z "$NODE_AUTH_TOKEN" ]; then
             unset NODE_AUTH_TOKEN
