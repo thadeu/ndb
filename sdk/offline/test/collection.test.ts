@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
-import { NdbError } from '../src/errors.js'
-import { Ndb } from '../src/ndb.js'
-import type { Store } from '../src/store.js'
+import { NdbError } from '@/errors'
+import { Ndb } from '@/ndb'
+import type { Store } from '@/store'
 import { dbName, stores } from './stores.js'
 
 async function code(p: Promise<unknown>): Promise<string> {

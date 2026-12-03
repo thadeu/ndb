@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, inject, it, vi } from 'vitest'
-import { UnauthorizedError, NdbError, connect, type Ndb } from '../src/index.js'
+import { UnauthorizedError, NdbError, connect, type Ndb } from '@/index'
 
 const open: Ndb[] = []
 

@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, it } from 'vitest'
-import { CollectionExistsError, NotFoundError, PitrError } from '../src/errors.js'
+import { CollectionExistsError, NotFoundError, PitrError } from '@/errors'
 import { callsModel } from './fixtures.js'
 import { unixDb } from './helpers.js'
 

@@ -1,4 +1,4 @@
-import type { Ndb } from '../src/index.js'
+import type { Ndb } from '@/index'
 import { collName } from './helpers.js'
 
 export function callsModel(db: Ndb) {

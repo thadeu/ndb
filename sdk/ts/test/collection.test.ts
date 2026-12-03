@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, it } from 'vitest'
-import { DuplicateIdError, InvalidUpdateError, newId } from '../src/index.js'
+import { DuplicateIdError, InvalidUpdateError, newId } from '@/index'
 import { callsModel } from './fixtures.js'
 import { collName, unixDb } from './helpers.js'
 

@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, it } from 'vitest'
-import { InvalidQueryError } from '../src/errors.js'
+import { InvalidQueryError } from '@/errors'
 import { callsModel } from './fixtures.js'
 import { unixDb } from './helpers.js'
 

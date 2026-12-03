@@ -1,8 +1,9 @@
 import { readdirSync, readFileSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { join } from 'node:path'
 import { afterAll, describe, expect, inject, it } from 'vitest'
-import { NdbError, connect, type Ndb } from '../src/index.js'
+import { NdbError, connect, type Ndb } from '@/index'
 import { collName, tcpDb, unixDb } from './helpers.js'
+import { specPath } from './repo.js'
 
 interface Step {
   op: string
@@ -17,7 +18,7 @@ interface SharedCase {
   expect: { ordered?: boolean; rows?: unknown[]; error?: string }
 }
 
-const casesDir = resolve(import.meta.dirname, '../../../spec/cases')
+const casesDir = specPath('cases')
 
 function loadCases(): [string, SharedCase][] {
   return readdirSync(casesDir, { recursive: true, encoding: 'utf8' })

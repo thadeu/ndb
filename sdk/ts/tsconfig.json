@@ -8,6 +8,7 @@
     "strict": true,
     "noUncheckedIndexedAccess": true,
     "noEmit": true,
+    "paths": { "@/*": ["./src/*"] },
     "skipLibCheck": true,
     "isolatedModules": true,
     "verbatimModuleSyntax": true

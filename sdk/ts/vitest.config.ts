@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vitest/config'
 
 // The same define as tsup.config.ts: the tests see the version of
@@ -7,6 +8,10 @@ const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 
 
 export default defineConfig({
   define: { __NDB_VERSION__: JSON.stringify(pkg.version) },
+
+  // @/x is src/x in the tests, as in tsconfig.json.
+  resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
+
   test: {
     pool: 'forks',
     maxWorkers: 2,

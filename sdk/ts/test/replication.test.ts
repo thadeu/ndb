@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, inject, it } from 'vitest'
-import { connect } from '../src/index.js'
+import { connect } from '@/index'
 import { collName } from './helpers.js'
 
 // A copy forwards a write to its owner and answers after it has applied

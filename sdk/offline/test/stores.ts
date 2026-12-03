@@ -3,10 +3,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { IDBKeyRange, indexedDB } from 'fake-indexeddb'
-import { IndexedDbStore } from '../src/indexeddb.js'
-import { MemoryStore } from '../src/memory.js'
-import { SqliteStore } from '../src/sqlite.js'
-import type { Store } from '../src/store.js'
+import { IndexedDbStore } from '@/indexeddb'
+import { MemoryStore } from '@/memory'
+import { SqliteStore } from '@/sqlite'
+import type { Store } from '@/store'
 
 const dir = mkdtempSync(join(tmpdir(), 'ndb-offline-'))
 

@@ -3,7 +3,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import type { Rec, Store } from '../src/store.js'
+import type { Rec, Store } from '@/store'
 import { dbName } from './stores.js'
 
 const rec = (id: string, seq: number, doc: Record<string, unknown> = {}): Rec => ({ id, seq, v: 1, doc: { _id: id, ...doc } })

@@ -1,7 +1,7 @@
 import { Redis } from 'ioredis'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { NdbError, UnknownGroupError } from '../src/index.js'
-import { ReplyError, ioredis, type IoredisStreams } from '../src/ioredis.js'
+import { NdbError, UnknownGroupError } from '@/index'
+import { ReplyError, ioredis, type IoredisStreams } from '@/ioredis'
 import { unixDb } from './helpers.js'
 import { later, pairs, redisUrl, streamKey } from './redis-backend.js'
 

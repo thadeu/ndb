@@ -3,9 +3,10 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { createServer, type Server } from 'node:net'
 import { createServer as createHttp, type Server as HttpServer } from 'node:http'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { NdbError, connect } from '../src/index.js'
+import { NdbError, connect } from '@/index'
+import { repoRoot } from './repo.js'
 
 const notReady = '{"error":{"code":"not_ready","message":"ndb is recovering"}}'
 
@@ -47,7 +48,7 @@ describe('ready retry', () => {
       rmSync(dir, { recursive: true, force: true })
     })
 
-    execFileSync('go', ['build', '-o', join(dir, 'ndb'), './cmd/ndb'], { cwd: resolve(import.meta.dirname, '../../..') })
+    execFileSync('go', ['build', '-o', join(dir, 'ndb'), './cmd/ndb'], { cwd: repoRoot })
 
     setTimeout(() => {
       proc = spawn(join(dir, 'ndb'), ['-config', join(dir, 'absent.yml'), '-data-dir', join(dir, 'd'), '-unix', sock, '-tcp', ''], { stdio: 'ignore' })

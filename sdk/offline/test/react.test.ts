@@ -3,9 +3,9 @@
 import { act, cleanup, render, screen } from '@testing-library/react'
 import { createElement } from 'react'
 import { afterEach, describe, expect, it } from 'vitest'
-import { MemoryStore } from '../src/memory.js'
-import { Ndb } from '../src/ndb.js'
-import { NdbProvider, useAggregate, useDoc, useSearch } from '../src/react.js'
+import { MemoryStore } from '@/memory'
+import { Ndb } from '@/ndb'
+import { NdbProvider, useAggregate, useDoc, useSearch } from '@/react'
 
 afterEach(cleanup)
 

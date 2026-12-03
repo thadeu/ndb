@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import Ndb from '../src/index.js'
+import Ndb from '@/index'
 
 describe('the package', () => {
   it('exports Ndb as the default', () => {

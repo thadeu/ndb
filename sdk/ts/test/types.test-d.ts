@@ -1,5 +1,5 @@
 import { expectTypeOf, it } from 'vitest'
-import { connect } from '../src/index.js'
+import { connect } from '@/index'
 
 const db = connect('tcp://127.0.0.1:1')
 

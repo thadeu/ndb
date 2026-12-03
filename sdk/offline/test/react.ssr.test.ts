@@ -3,8 +3,8 @@
 import { createElement } from 'react'
 import { renderToString } from 'react-dom/server'
 import { expect, it } from 'vitest'
-import { Ndb } from '../src/ndb.js'
-import { NdbProvider, useSearch } from '../src/react.js'
+import { Ndb } from '@/ndb'
+import { NdbProvider, useSearch } from '@/react'
 
 function Todos() {
   const { rows, loading } = useSearch('todos', { query: { done: false } })

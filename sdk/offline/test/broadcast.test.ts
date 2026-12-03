@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
-import { MemoryStore } from '../src/memory.js'
-import { Ndb } from '../src/ndb.js'
+import { MemoryStore } from '@/memory'
+import { Ndb } from '@/ndb'
 
 it('tells the other tabs of the same database about a change', async () => {
   const name = 'tabs-' + Math.random()

@@ -9,8 +9,9 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { Ndb } from '../src/ndb.js'
-import { NdbError } from '../src/errors.js'
+import { Ndb } from '@/ndb'
+import { NdbError } from '@/errors'
+import { specPath } from './repo.js'
 import { dbName, stores } from './stores.js'
 
 interface Step {
@@ -27,7 +28,7 @@ interface SharedCase {
   expect: { ordered?: boolean; rows?: unknown[]; error?: string }
 }
 
-const casesDir = resolve(import.meta.dirname, '../../../spec/cases')
+const casesDir = specPath('cases')
 const skip = JSON.parse(readFileSync(resolve(import.meta.dirname, 'skip.json'), 'utf8')) as Record<string, string>
 
 const cases = readdirSync(casesDir, { recursive: true, encoding: 'utf8' })
@@ -69,7 +70,7 @@ function defOf(catalog: Record<string, unknown>) {
   }
 }
 
-async function run(store: () => import('../src/store.js').Store, c: SharedCase): Promise<void> {
+async function run(store: () => import('@/store').Store, c: SharedCase): Promise<void> {
   const db = new Ndb(dbName(), { store: store(), broadcast: false })
   const coll = db.collection(c.collection, defOf(c.setup.catalog))
 
