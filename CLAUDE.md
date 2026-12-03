@@ -54,6 +54,7 @@ token lockout. See `docs/dev/security.md`.
 | `sdk/ruby` | gem `ndb` (plain client) |
 | `sdk/rails` | gem `ndb-rails` (models, `Ndb::Streams` consumers, `bundle exec ndb streams`) |
 | `sdk/ts` | npm `@thadeu/ndb` (also `@thadeu/ndb/ioredis` and `@thadeu/ndb/node-redis`) |
+| `sdk/offline` | npm `@ndbcorp/offline`: the query language on the device (IndexedDB, SQLite); M35, in development |
 | `docs/dev/` | all docs; `docs/dev/http.md` + `docs/dev/http/` is the API contract |
 | `docs-site/` | VitePress site built from `docs/dev/` (no copies) |
 | `examples/` | runnable examples (not in CI; `cd examples && make check`) |

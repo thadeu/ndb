@@ -1,0 +1,66 @@
+{
+  "name": "@ndbcorp/offline",
+  "version": "1.31.1",
+  "description": "The ndb query language on the device: IndexedDB on the web, SQLite on React Native",
+  "keywords": [
+    "ndb",
+    "offline",
+    "indexeddb",
+    "sqlite",
+    "react-native",
+    "expo",
+    "database"
+  ],
+  "homepage": "https://ndb.clowk.in/clients/offline",
+  "bugs": {
+    "url": "https://github.com/thadeu/ndb/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/thadeu/ndb.git",
+    "directory": "sdk/offline"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsup",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@stylistic/eslint-plugin": "^5.10.0",
+    "@types/node": "^26.6.6",
+    "eslint": "^10.14.0",
+    "tsup": "^9.0.0",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.72.1",
+    "vitest": "^5.1.0"
+  },
+  "license": "MIT",
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  }
+}

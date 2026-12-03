@@ -138,6 +138,43 @@ jobs:
         working-directory: sdk/ts
         run: pnpm build
 
+  offline:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: sdk/offline/package.json
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: sdk/offline/pnpm-lock.yaml
+
+      - name: Install
+        working-directory: sdk/offline
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint
+        working-directory: sdk/offline
+        run: pnpm lint
+
+      - name: Typecheck
+        working-directory: sdk/offline
+        run: pnpm typecheck
+
+      - name: Test
+        working-directory: sdk/offline
+        run: pnpm test
+
+      - name: Build
+        working-directory: sdk/offline
+        run: pnpm build
+
   shellcheck:
     runs-on: ubuntu-latest
 

@@ -46,13 +46,13 @@ fail() {
   [ -n "$dry" ] || exit 1
 }
 
-VERSION_FILES="sdk/ts/package.json sdk/ruby/lib/ndb/version.rb sdk/rails/lib/ndb/rails/version.rb"
+VERSION_FILES="sdk/ts/package.json sdk/offline/package.json sdk/ruby/lib/ndb/version.rb sdk/rails/lib/ndb/rails/version.rb"
 
 # The Go modules that need the Go SDK of this release. Each one has its own
 # tag, sdk/go/<module>/vX.Y.Z, made by .github/workflows/release.yml.
 GO_MODULES="sdk/go/ndbredis/go.mod"
 
-trap 'rm -f CHANGELOG.md.tmp sdk/ts/package.json.tmp sdk/ruby/lib/ndb/version.rb.tmp sdk/rails/lib/ndb/rails/version.rb.tmp sdk/go/ndbredis/go.mod.tmp' EXIT
+trap 'rm -f CHANGELOG.md.tmp sdk/ts/package.json.tmp sdk/offline/package.json.tmp sdk/ruby/lib/ndb/version.rb.tmp sdk/rails/lib/ndb/rails/version.rb.tmp sdk/go/ndbredis/go.mod.tmp' EXIT
 
 # Checks: on main, clean tree, up to date with origin.
 branch="$(git rev-parse --abbrev-ref HEAD)"
