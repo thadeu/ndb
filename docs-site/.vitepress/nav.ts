@@ -150,6 +150,8 @@ export const tabs: Tab[] = [
           { text: 'Ruby', link: '/clients/ruby' },
           { text: 'Rails', link: '/clients/rails' },
           { text: 'TypeScript', link: '/clients/typescript' },
+          { text: 'Offline', link: '/clients/offline' },
+          { text: 'Move from Dexie', link: '/clients/offline-dexie' },
         ],
       },
       {
@@ -316,6 +318,8 @@ export const pageTab: Record<string, string> = {
   '/clients/ruby': 'clients',
   '/clients/rails': 'clients',
   '/clients/typescript': 'clients',
+  '/clients/offline': 'clients',
+  '/clients/offline-dexie': 'clients',
   '/clients/cli': 'clients',
   '/clients/shell': 'clients',
   '/clients/shell-examples': 'clients',

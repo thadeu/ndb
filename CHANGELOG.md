@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- **`@ndbcorp/offline`: ndb on the device.** A new npm package that runs the ndb query language in the browser (IndexedDB) and on the phone (SQLite: `ExpoSqliteStore`, `OpSqliteStore`), with no daemon: `insert`, `upsert`, `update` (with the `_v` guard), `updateBy`, `delete`, `deleteBy`, `get`, `search` (cursors, `count`, `per`), `aggregate`, `watch` (also between tabs), indexes, `unique`, `ttl`, `retention` and `expiresField`. React hooks in `@ndbcorp/offline/react` (`useSearch`, `useDoc`, `useAggregate`). It passes the shared cases of `spec/cases` on each store. A place for Dexie: see `docs/dev/clients/offline.md` and `docs/dev/clients/offline-dexie.md`. The sync with a daemon is the next step.
+
 ## [1.31.1] - 2026-12-02
 
 ### Added

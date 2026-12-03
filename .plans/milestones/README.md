@@ -60,7 +60,7 @@ docs in `docs/dev/` describe what they built.
 | M32 | Hosting parts and the Elasticsearch door | for a daemon run by a host with env only: `tcp+tls://`, `NDB_TCP`, `backup_tcp`, restore at start (`NDB_RESTORE_URL`), `NDB_TOKENS`, the numbers of `GET /_replication` (done); `/_es` answers the Elasticsearch query and aggs DSL (not started) | in progress |
 | [M33](m33-shell.md) | Shell | `ndb shell [URL]`: an interactive client like `psql` (databases, collections, find/count/aggregate, writes with a confirm, drop many, watch, stats; history, tab completion, table or JSON output, multi-line, `-c` and stdin for scripts, `-read-only`); only existing routes | done |
 | [M34](m34-sql.md) | SQL in the shell | `\sql` in `ndb shell`: a small SQL (select, where, order by, limit, count, group by, update, delete, insert; `from <db>.<coll>`) translated to the JSON of the routes of today; `\explain` prints the JSON; only the shell, the API and the SDKs stay JSON | done |
-| [M35](m35-offline.md) | Offline | `@ndbcorp/offline` (`sdk/offline`): the ndb query language on the device, IndexedDB on the web and SQLite on React Native (Expo and op-sqlite), React hooks, `spec/cases` as the test; replaces Dexie in the Dev Tools of Ndb Cloud. Sync with a server: M36 | not started |
+| [M35](m35-offline.md) | Offline | `@ndbcorp/offline` (`sdk/offline`): the ndb query language on the device, IndexedDB on the web and SQLite on React Native (Expo and op-sqlite), React hooks, `spec/cases` as the test; replaces Dexie in the Dev Tools of Ndb Cloud. Sync with a server: M36 | in progress |
 | M17 | PITR and rename | restore a collection to an instant of the last day; rename to put it in place (1.2.3; at/to 1.2.4) | done |
 
 ## Next (after 0.1.2)

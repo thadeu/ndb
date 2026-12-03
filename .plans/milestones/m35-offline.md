@@ -14,7 +14,7 @@ same filters, sort, updates and aggregate as the daemon, on the device.
     const todos = db.collection('todos', { indexes: ['done', 'at'], ttl: '90d' });
 
     await todos.insert({ title: 'Buy coffee', done: false });
-    await todos.search({ query: { done: false, at: { $gte: 'now-7d/d' } }, sort: [{ at: 'desc' }], size: 50 });
+    await todos.search({ query: { done: false, at: { $gte: 'now-7d/d' } }, sort: { at: -1 }, size: 50 });
     await todos.aggregate([{ $group: { _id: '$done', n: { $sum: 1 } } }]);
 
 Two stages, two products:
@@ -60,74 +60,97 @@ them.
 ### Layers
 
 ```
-Ndb, Collection          insert, put, get, update, delete, search, count, aggregate, watch
-query engine             filter, sort, project, update operators, aggregate, date math, planner
-Store contract           get, put, delete, scan(index, range), tx
+Ndb, Collection          insert, upsert, get, update, updateBy, delete, deleteBy, search, count, aggregate, watch
+query engine             filter, sort, project, write operators, aggregate, date math, planner (a port of the daemon)
+Store contract           docs, index keys, meta, all in one tx
 IndexedDbStore | SqliteStore (+ driver) | MemoryStore
 ```
 
-The engine is written once. A store only keeps documents and answers a scan
-by one index, with a range. So the answer is the same on every store.
+The engine is written once. A store only keeps documents and index keys, and
+answers a range of keys. So the answer is the same on every store.
 
 ### Store contract
 
 ```ts
+interface StoreTx {
+  get(coll, id): Promise<Rec | undefined>        // Rec = { id, seq, v, doc }
+  put(coll, rec): Promise<void>
+  delete(coll, id): Promise<void>
+  all(coll): Promise<Rec[]>
+  clear(coll): Promise<void>
+  ixAdd(coll, field, key, id) / ixRemove(...)
+  ixRange(coll, field, lo, hi): Promise<string[]> // lo <= key < hi
+  ixClear(coll, field?)
+  getMeta(key) / setMeta(key, value)
+}
+
 interface Store {
-  open(name: string, schema: Schema): Promise<void>
-  get(coll: string, id: string): Promise<Doc | null>
-  put(coll: string, docs: Doc[]): Promise<void>
-  delete(coll: string, ids: string[]): Promise<void>
-  scan(coll: string, opts: { index?: string, range?: Range, reverse?: boolean }): AsyncIterable<Doc>
-  tx<T>(colls: string[], fn: () => Promise<T>): Promise<T>
+  open(name): Promise<void>
+  tx<T>(write: boolean, fn: (t: StoreTx) => Promise<T>): Promise<T>  // all or nothing, one at a time
   close(): Promise<void>
+  destroy(): Promise<void>
 }
 ```
+
+- Three fixed tables (IndexedDB object stores) hold every collection: `docs`
+  (c, id), `ix` (c, f, k, id) and `meta` (k). A new collection or index
+  needs no schema change and no IndexedDB version upgrade.
+- An index key is a string whose order is the value order: a type character,
+  then 16 hex digits for a number (float bits), fixed-width digits for a time,
+  the text for a string. A compound key joins its parts with `\x01`.
+- The planner: `_id` → an equality or `$in` on the first field of an index →
+  a number or time range on an index → read the whole collection. The full
+  filter always runs on the candidates.
+- `meta` keeps the insertion counter of each collection (no sort = insertion
+  order) and the indexes that are built. A missing index is built at the first
+  call; one that left the definition is removed.
 
 A shared test suite (`test/store.contract.ts`) runs against every store.
 A new store is done when it passes.
 
 ### SQLite
 
-`SqliteStore` makes one table per collection (`_id TEXT PRIMARY KEY, doc
-TEXT`) and one expression index per collection index:
-`CREATE INDEX ... ON todos(json_extract(doc, '$.done'))`. Expo SQLite and
-op-sqlite both ship SQLite with JSON1. A driver is only:
+`SqliteStore` has the same three tables (`ndb_docs`, `ndb_ix`, `ndb_meta`).
+A driver is only:
 
 ```ts
 interface SqliteDriver {
-  execute(sql: string, params: unknown[]): Promise<Row[]>
-  transaction<T>(fn: () => Promise<T>): Promise<T>
+  all(sql: string, params?: unknown[]): Promise<Record<string, unknown>[]>
+  run(sql: string, params?: unknown[]): Promise<void>
+  close(): Promise<void>
 }
 ```
 
-The tests run `SqliteStore` with a Node driver (`better-sqlite3`, a dev
-dependency), so CI needs no phone.
+The transaction is `BEGIN IMMEDIATE` / `COMMIT` / `ROLLBACK`. The app passes
+the native module (`new ExpoSqliteStore(SQLite)`, `new OpSqliteStore({ open })`),
+so the package imports no native code. The tests run `SqliteStore` on
+`node:sqlite` (Node 24), so CI needs no phone and no native dependency.
 
 ### Documents and ids
 
-- `_id`: UUIDv7, as in the daemon. Made with no `crypto` call (Hermes has
-  no `crypto.getRandomValues` with no polyfill); the `id` option takes
-  another generator.
-- `_v`: the version, `+1` on each write; `update` with `if_v` fails on a
-  wrong version (the same guard as the daemon). Stage 2 needs it.
-- `_ts`: the time of the write.
+- `_id`: a string; a UUIDv7 when missing, as in the daemon. Made with
+  `crypto.getRandomValues` when there is one, else `Math.random` (Hermes);
+  the `id` option takes another generator.
+- `_v`: the version, 1 at insert, `+1` on each write that changes the
+  document; `update(id, ops, { guard: { _v } })` writes only at that version.
+  Stage 2 needs it.
 
 ### What v1 does
 
 | Area | In v1 |
 |---|---|
-| Writes | `insert`, `put` (upsert by `_id`), `update` by id and by filter, `delete` by id and by filter, a bulk of all these |
-| Filters | `$eq $ne $gt $gte $lt $lte $in $nin $exists $regex $elemMatch $and $or $not $size`, dotted fields, date math (`now-7d/d`) |
-| Search | `query`, `sort`, `size`, `fields`, `after` (cursor), `count` |
-| Updates | `$set $unset $inc $push $pull $addToSet` |
-| Aggregate | `$match $group $sort $limit $skip $project $unwind $count $dateTrunc`, accumulators `$sum $avg $min $max $first $last $push` |
-| Indexes | one field and compound (`"account_id,at"`); unique keys |
-| TTL | `ttl` on a collection; expired documents are removed at open and every few minutes |
-| Watch | `collection.watch(filter, fn)` for the changes made in this `Ndb` (and in other tabs: `BroadcastChannel` on the web) |
+| Writes | `insert` (one or many), `upsert`, `upsertAll`, `update` by id (`guard`, `upsert`, `expireIn`), `updateBy` and `deleteBy` (`many`, `upsert`), `delete`, `truncate`, `drop` |
+| Filters | every filter of the daemon, dotted fields, `$regex` (RE2 rules), date math (`now-7d/d`) on the time field |
+| Search | the body of `_search`: `query`, `sort`, `fields`, `limit`, `skip`, `after`, `count`, `versions`, `per` |
+| Updates | `$set $setOnInsert $unset $inc $push ($each) $pull $min $max` |
+| Aggregate | the pipeline of the daemon (one `$group`, `$unwind`, `$having`, `$dateTrunc` with a timezone), with no `$lookup` |
+| Indexes | one field and compound (`"account_id,at"`); `unique` |
+| TTL | `ttl`, `retention` and `expiresField` hide at read time; a sweep deletes at open and every `sweepEvery` ms |
+| Watch | `collection.watch(filter, fn)` for the changes of this `Ndb` and of the other tabs (`BroadcastChannel`) |
 
-The exact list of operators is the one of the `spec/cases` that pass. Not
-in v1: `lookup`, collection patterns (`logs-*`), encrypted and blind
-fields, streams, transactions with locks, segments, the WAL.
+The proof is `spec/cases`: every case passes on every store (`skip.json` is
+empty). Not in v1: `$lookup`, collection patterns (`logs-*`), databases,
+blobs, encrypted and blind fields, streams, watch with `ack`.
 
 ### React
 
@@ -151,44 +174,44 @@ function OpenTodos() {
   so the module can be imported on the server. On the server render the
   hooks give `loading: true` (no hydration mismatch).
 - **React Native:** the same hooks; only the `store` changes.
-- On the web, pending writes are written on `pagehide`; on React Native,
-  on `AppState` `background`.
+- A write is in the store when its promise resolves: there is nothing to
+  write on `pagehide` or on `AppState` `background`.
 
 ## Epics (tests first)
 
 ### E1 — Package and CI
 
-- [ ] `sdk/offline` with pnpm, tsup (ESM + types), the subpath `exports`, the ESLint rules of the repo.
-- [ ] `ci.yml`: one job (install, lint, typecheck, test, build), cheap like the `sdk/ts` job.
-- [ ] `scripts/release.sh`: `sdk/offline/package.json` in `VERSION_FILES` and in the `trap`.
-- [ ] `publish.yml`: an `npm (@ndbcorp/offline)` job like the `@thadeu/ndb` one (skip a version that is on npm; `--access public`).
+- [x] `sdk/offline` with pnpm, tsup (ESM + CJS + types), the subpath `exports`, the ESLint rules of the repo.
+- [x] `ci.yml`: one job (install, lint, typecheck, test, build), cheap like the `sdk/ts` job.
+- [x] `scripts/release.sh`: `sdk/offline/package.json` in `VERSION_FILES` and in the `trap`.
+- [x] `publish.yml`: an `npm (@ndbcorp/offline)` job with its own secret `NPM_TOKEN_NDBCORP` (skip a version that is on npm; `--access public`).
 
 ### E2 — Store contract, MemoryStore, IndexedDbStore
 
-- [ ] The contract suite; `MemoryStore` passes it.
-- [ ] `IndexedDbStore` passes it (`fake-indexeddb` in the tests). An object store per collection, an IndexedDB index per collection index (compound as an array key path).
-- [ ] No IndexedDB (a private window, an old browser): a clear error, or `MemoryStore` with `fallback: 'memory'`.
+- [x] The contract suite; `MemoryStore` passes it.
+- [x] `IndexedDbStore` passes it (`fake-indexeddb` in the tests), with the three fixed object stores.
+- [x] No IndexedDB (a private window, an old browser, a server): the first call throws `no_store`; the app can pass `MemoryStore`.
 
 ### E3 — Query engine and the shared cases
 
-- [ ] A runner that loads `spec/cases/find` and `spec/cases/aggregate` and runs each case against `MemoryStore` and `IndexedDbStore`.
-- [ ] `skip.json`: each case not supported, with the reason. CI fails when a skipped case passes (so the list gets shorter).
-- [ ] Filters, sort, fields, cursor, count.
-- [ ] Update operators; `_v` and `if_v`.
-- [ ] The planner: use an index for equality and a range on its first field, scan for the rest.
-- [ ] Aggregate stages and accumulators; `$dateTrunc`; date math.
-- [ ] Error codes with the same names as the daemon (`invalid_query`, `conflict`, `duplicate_key`, ...).
+- [x] A runner that loads `spec/cases` (find and aggregate) and runs each case against every store.
+- [x] `skip.json`: each case not supported, with the reason; a skipped case runs as `it.fails`, so CI fails when it passes. The list is empty.
+- [x] Filters, sort, fields, cursor, count, `per`, `versions`.
+- [x] Write operators; `_v` and the `guard`.
+- [x] The planner: `_id`, an equality or `$in` on the first field of an index, a number or time range; a scan for the rest.
+- [x] Aggregate stages and accumulators; `$dateTrunc`; date math.
+- [x] Error codes with the same names as the daemon (`invalid_query`, `duplicate_id`, `unique_violation`, ...).
 
 ### E4 — SQLite
 
-- [ ] `SqliteStore` + a `better-sqlite3` driver for the tests; passes the contract and the shared cases.
-- [ ] `ExpoSqliteStore` and `OpSqliteStore` (only the driver). A small Expo example app in `examples/` (not in CI) to check them on a phone.
+- [x] `SqliteStore` + a `node:sqlite` driver for the tests; passes the contract and the shared cases.
+- [x] `ExpoSqliteStore` and `OpSqliteStore` (only the driver). A small Expo app in `examples/offline-expo` (not in CI) to check them on a phone.
 
 ### E5 — Watch, TTL, React
 
-- [ ] `watch` with a filter; `BroadcastChannel` between tabs.
-- [ ] TTL: removed at open and on a timer; a test with a fake clock.
-- [ ] `NdbProvider`, `useSearch`, `useDoc`, `useAggregate` (tests with React Testing Library); the SSR test (render on the server with no IndexedDB).
+- [x] `watch` with a filter; `BroadcastChannel` between tabs.
+- [x] TTL: hidden at read time, deleted at open and on a timer; a test with a fake clock.
+- [x] `NdbProvider`, `useSearch`, `useDoc`, `useAggregate` (tests with React Testing Library); the SSR test (render on the server with no IndexedDB).
 
 ### E6 — First user: the Dev Tools of Ndb Cloud
 
@@ -197,19 +220,19 @@ function OpenTodos() {
 
 ### E7 — Docs
 
-- [ ] `docs/dev/clients/offline.md`: install, web, Next.js, Expo, React Native with no Expo, the operators, what is not in v1.
-- [ ] A migration page from Dexie (table to collection, `where` to `query`, `liveQuery` to `useSearch`).
-- [ ] `docs-site/llms-agents.md` and the README.
-- [ ] `CLAUDE.md`: the repo map row and the rule of the exception.
+- [x] `docs/dev/clients/offline.md`: install, web, Next.js, Expo, React Native with no Expo, the operators, what is not in v1.
+- [x] A migration page from Dexie (`docs/dev/clients/offline-dexie.md`).
+- [x] `docs-site/llms-agents.md`, `llms-offline.txt` and the README.
+- [x] `CLAUDE.md`: the repo map row and the rule of the exception.
 
 ## Exit criteria
 
-- [ ] Every store passes the contract suite.
-- [ ] `MemoryStore`, `IndexedDbStore` and `SqliteStore` pass the same set of `spec/cases`; each skip has a reason.
+- [x] Every store passes the contract suite.
+- [x] `MemoryStore`, `IndexedDbStore` and `SqliteStore` pass the same set of `spec/cases`; each skip has a reason (there are none).
 - [ ] The Dev Tools of Ndb Cloud runs on `@ndbcorp/offline` with no Dexie.
 - [ ] The Expo example runs on a phone (checked by hand once).
 - [ ] `@ndbcorp/offline` is published by the normal release, with the version of ndb.
-- [ ] The core has no runtime dependency; a web app that imports only the core and `indexeddb` loads less than 30 kB gzip.
+- [x] The core has no runtime dependency; a web app that imports only the core and `indexeddb` loads less than 30 kB gzip (17.8 kB, esbuild minify).
 
 ## Out of scope
 
