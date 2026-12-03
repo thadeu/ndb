@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, it } from 'vitest'
 import { inject } from 'vitest'
-import { clean, cleanAll, connect } from '../src/index.js'
+import { clean, cleanAll, connect } from '@/index'
 import { callsModel } from './fixtures.js'
 import { collName, unixDb } from './helpers.js'
 

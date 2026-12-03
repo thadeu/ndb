@@ -49,6 +49,7 @@ ndb is one Go daemon. It stores documents (JSON objects) in collections and answ
 - **Plain Ruby**: the gem `ndb` (`Ndb::Client`).
 - **Go**: `github.com/thadeu/ndb/sdk/go` (standard library only).
 - **TypeScript (Node, Bun, Hono)**: `@thadeu/ndb`.
+- **Browser or React Native, data on the device (in place of Dexie)**: `@ndbcorp/offline`. Same query language, no daemon: `new Ndb('app')` (IndexedDB), `new Ndb('app', { store: new ExpoSqliteStore(SQLite) })` on Expo. React hooks `useSearch`, `useDoc`, `useAggregate` from `@ndbcorp/offline/react`. No sync with a daemon yet.
 
 ### Errors
 

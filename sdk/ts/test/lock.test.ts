@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, it } from 'vitest'
-import { LockExpiredError, LockedError, NotFoundError } from '../src/index.js'
+import { LockExpiredError, LockedError, NotFoundError } from '@/index'
 import { collName, unixDb } from './helpers.js'
 
 const db = unixDb()

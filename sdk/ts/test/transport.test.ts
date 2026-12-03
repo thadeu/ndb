@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, inject, it } from 'vitest'
-import { InvalidUpdateError, NdbError, NotFoundError, connect } from '../src/index.js'
+import { InvalidUpdateError, NdbError, NotFoundError, connect } from '@/index'
 import { collName, tcpDb, unixDb } from './helpers.js'
 
 const dbs = [unixDb(), tcpDb()]

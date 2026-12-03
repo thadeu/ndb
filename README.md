@@ -109,7 +109,7 @@ docker run -p 7070:7070 -p 4321:4321 -v ndb-data:/var/lib/ndb ghcr.io/thadeu/ndb
 
 ## Download
 
-`curl -fsSL https://ndb.clowk.in/install.sh | bash` installs the latest release (`NDB_VERSION=0.1.0` pins one; `uninstall.sh` removes it). Each `v*` tag publishes static binaries (no CGO) for Linux amd64/arm64 and macOS arm64, with a `checksums.txt`, at [Releases](https://github.com/thadeu/ndb/releases). The binary also has a CLI: `ndb stats`, `ndb size`, `ndb collections`, `ndb query`, `ndb compact`, `ndb truncate`, `ndb drop`, `ndb quarantine`, `ndb restore`, `ndb backup`, `ndb help` ([docs/dev/clients/cli.md](docs/dev/clients/cli.md)). A systemd unit is in [deploy/systemd/](deploy/systemd/). The image is `ghcr.io/thadeu/ndb`. Client SDKs: Go `github.com/thadeu/ndb/sdk/go`, Ruby gems `ndb` (plain client) and `ndb-rails` (Rails), npm `@thadeu/ndb`. See [CHANGELOG.md](CHANGELOG.md).
+`curl -fsSL https://ndb.clowk.in/install.sh | bash` installs the latest release (`NDB_VERSION=0.1.0` pins one; `uninstall.sh` removes it). Each `v*` tag publishes static binaries (no CGO) for Linux amd64/arm64 and macOS arm64, with a `checksums.txt`, at [Releases](https://github.com/thadeu/ndb/releases). The binary also has a CLI: `ndb stats`, `ndb size`, `ndb collections`, `ndb query`, `ndb compact`, `ndb truncate`, `ndb drop`, `ndb quarantine`, `ndb restore`, `ndb backup`, `ndb help` ([docs/dev/clients/cli.md](docs/dev/clients/cli.md)). A systemd unit is in [deploy/systemd/](deploy/systemd/). The image is `ghcr.io/thadeu/ndb`. Client SDKs: Go `github.com/thadeu/ndb/sdk/go`, Ruby gems `ndb` (plain client) and `ndb-rails` (Rails), npm `@thadeu/ndb`. For the browser and React Native, npm `@ndbcorp/offline` runs the same query language on the device, with no daemon ([docs/dev/clients/offline.md](docs/dev/clients/offline.md)). See [CHANGELOG.md](CHANGELOG.md).
 
 ## UI (console)
 
@@ -148,7 +148,7 @@ The full docs are at **[ndb.clowk.in](https://ndb.clowk.in)**, with search, and 
 - [docs/dev/configuration.md](docs/dev/configuration.md): `ndb.yml`, flags, durability.
 - [docs/dev/storage.md](docs/dev/storage.md): On-disk layout.
 - [docs/dev/wal.md](docs/dev/wal.md): The NDJSON write-ahead log, fsync, recovery, truncation.
-- [docs/dev/clients.md](docs/dev/clients.md): the clients: Go, Ruby, Rails, TypeScript and the CLI, one page each.
+- [docs/dev/clients.md](docs/dev/clients.md): the clients: Go, Ruby, Rails, TypeScript, Offline (browser and React Native) and the CLI, one page each.
 - [docs/dev/ui.md](docs/dev/ui.md): the self-hosted web console (`ndb-ui`), with [install](docs/dev/ui/install.md), [Docker](docs/dev/ui/docker.md) and the [guide](docs/dev/ui/guide.md).
 - [docs/dev/operations.md](docs/dev/operations.md): Backup, metrics, quarantine, recovery, compaction.
 - [docs/dev/deployment.md](docs/dev/deployment.md): choose a setup: Linux (systemd), Docker, Single VM, Cross-VM, Voodu.

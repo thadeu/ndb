@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, it } from 'vitest'
-import { LookupError } from '../src/errors.js'
-import { belongsTo, hasMany } from '../src/lookup.js'
+import { LookupError } from '@/errors'
+import { belongsTo, hasMany } from '@/lookup'
 import { collName, unixDb } from './helpers.js'
 
 const db = unixDb()

@@ -8,6 +8,7 @@ Every SDK has two layers: a small transport (HTTP over a unix socket or TCP) and
 | Ruby | scripts, workers, any Ruby app | [Ruby](clients/ruby.md) |
 | Rails | Rails apps, ActiveModel style (`Ndb::Record`), streams (`Ndb::Streams`) | [Rails](clients/rails.md) |
 | TypeScript | Node.js apps and workers | [TypeScript](clients/typescript.md) |
+| Offline | the browser and React Native, with no daemon (IndexedDB, SQLite) | [Offline](clients/offline.md) |
 | CLI | the terminal, shell scripts, admin | [CLI](clients/cli.md) |
 | `curl` | anything with HTTP | [HTTP API](http.md) |
 
@@ -22,6 +23,7 @@ Sources are in `sdk/`: `sdk/go`, `sdk/ruby` (gem `ndb`), `sdk/rails` (gem `ndb-r
 | Ruby (plain client, no dependencies) | `gem "ndb"` |
 | Rails (ActiveModel layer) | `gem "ndb-rails"` (installs `ndb`) |
 | TypeScript | `pnpm add @thadeu/ndb` (the name `ndb` is taken on npm) |
+| Offline (browser, React Native) | `pnpm add @ndbcorp/offline` |
 
 ## Address and token
 

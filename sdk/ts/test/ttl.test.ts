@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, it } from 'vitest'
-import { NotFoundError, TtlError } from '../src/index.js'
+import { NotFoundError, TtlError } from '@/index'
 import { collName, unixDb } from './helpers.js'
 
 const db = unixDb()

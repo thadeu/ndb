@@ -3,8 +3,8 @@ import { createServer, type IncomingHttpHeaders, type Server } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { VERSION, connect } from '../src/index.js'
-import { runtimeOf, userAgent } from '../src/useragent.js'
+import { VERSION, connect } from '@/index'
+import { runtimeOf, userAgent } from '@/useragent'
 
 const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string }
 

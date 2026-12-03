@@ -1,7 +1,7 @@
 import { createClient, type RedisClientType } from 'redis'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { NdbError } from '../src/index.js'
-import { ReplyError, nodeRedis, type NodeRedisStreams } from '../src/node-redis.js'
+import { NdbError } from '@/index'
+import { ReplyError, nodeRedis, type NodeRedisStreams } from '@/node-redis'
 import { unixDb } from './helpers.js'
 import { later, redisUrl, streamKey } from './redis-backend.js'
 

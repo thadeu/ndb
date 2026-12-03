@@ -54,6 +54,7 @@ token lockout. See `docs/dev/security.md`.
 | `sdk/ruby` | gem `ndb` (plain client) |
 | `sdk/rails` | gem `ndb-rails` (models, `Ndb::Streams` consumers, `bundle exec ndb streams`) |
 | `sdk/ts` | npm `@thadeu/ndb` (also `@thadeu/ndb/ioredis` and `@thadeu/ndb/node-redis`) |
+| `sdk/offline` | npm `@ndbcorp/offline`: the query language on the device (IndexedDB, SQLite, React hooks), no daemon |
 | `docs/dev/` | all docs; `docs/dev/http.md` + `docs/dev/http/` is the API contract |
 | `docs-site/` | VitePress site built from `docs/dev/` (no copies) |
 | `examples/` | runnable examples (not in CI; `cd examples && make check`) |
@@ -77,6 +78,7 @@ test/smoke.sh
 (cd sdk/ruby && bundle exec rake test)
 (cd sdk/rails && bundle exec rake test)
 (cd sdk/ts && pnpm test && pnpm lint && pnpm typecheck)
+(cd sdk/offline && pnpm test && pnpm lint && pnpm typecheck)
 ```
 
 - Heavy tests (kill loops, crash loops, long comparisons) start with `if testing.Short() { t.Skip(...) }`.
@@ -92,6 +94,11 @@ test/smoke.sh
   then in the docs, then in every SDK (Go, Ruby, Rails when it fits, TS) with tests.
 - **Same answer everywhere.** A behavior shared by all clients gets a case in `spec/cases` or
   `spec/streams`, so the daemon and every SDK run it.
+- **The one exception: `sdk/offline`.** It runs the query language on the device, so it has its
+  own copy of the meaning (filters, sort, cursors, write operators, aggregate). It runs every case
+  of `spec/cases` on each store. When the daemon gets a new operator or changes a rule, change
+  `sdk/offline` in the same PR, or put the new cases in `sdk/offline/test/skip.json` with the
+  reason (CI fails when a skipped case passes, so the list only gets shorter).
 - **Docs change with behavior** in the same commit: `docs/dev/*.md`, the HTTP pages in
   `docs/dev/http/`, the client pages in `docs/dev/clients/`, and `docs-site/llms-agents.md`.
 - **HTTP API is stable (1.x):** routes and keys change only in a major release. Add, do not rename.

@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, it } from 'vitest'
-import { UniqueViolationError } from '../src/index.js'
+import { UniqueViolationError } from '@/index'
 import { collName, unixDb } from './helpers.js'
 
 const db = unixDb()

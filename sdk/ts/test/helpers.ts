@@ -1,5 +1,5 @@
 import { inject } from 'vitest'
-import { connect, type Ndb } from '../src/index.js'
+import { connect, type Ndb } from '@/index'
 
 let seq = 0
 

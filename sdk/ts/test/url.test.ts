@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
 import { inspect } from 'node:util'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { Transport } from '../src/transport.js'
+import { Transport } from '@/transport'
+import { specPath } from './repo.js'
 
 interface UrlCase {
   name: string
@@ -13,7 +13,7 @@ interface UrlCase {
   want: { token?: string | null; database?: string | null; base?: string; error?: boolean }
 }
 
-const file = resolve(import.meta.dirname, '../../../spec/url/cases.json')
+const file = specPath('url', 'cases.json')
 const { cases } = JSON.parse(readFileSync(file, 'utf8')) as { cases: UrlCase[] }
 
 function sent(t: Transport): Record<string, string> {

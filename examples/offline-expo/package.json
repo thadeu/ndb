@@ -1,0 +1,22 @@
+{
+  "name": "ndb-offline-expo",
+  "version": "1.0.0",
+  "private": true,
+  "main": "expo/AppEntry.js",
+  "scripts": {
+    "start": "expo start",
+    "ios": "expo start --ios",
+    "android": "expo start --android"
+  },
+  "dependencies": {
+    "@ndbcorp/offline": "file:../../sdk/offline",
+    "expo": "^54.0.0",
+    "expo-sqlite": "^16.0.0",
+    "react": "19.1.0",
+    "react-native": "0.81.4"
+  },
+  "devDependencies": {
+    "@types/react": "~19.1.0",
+    "typescript": "~5.9.2"
+  }
+}

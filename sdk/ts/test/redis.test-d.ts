@@ -1,9 +1,9 @@
 import type { Redis } from 'ioredis'
 import type { RedisClientType } from 'redis'
 import { expectTypeOf, it } from 'vitest'
-import { connect } from '../src/index.js'
-import { ioredis, type IoredisStreams } from '../src/ioredis.js'
-import { nodeRedis, type NodeRedisStreams } from '../src/node-redis.js'
+import { connect } from '@/index'
+import { ioredis, type IoredisStreams } from '@/ioredis'
+import { nodeRedis, type NodeRedisStreams } from '@/node-redis'
 
 const db = connect('tcp://127.0.0.1:1')
 

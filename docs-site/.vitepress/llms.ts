@@ -21,6 +21,8 @@ export const llmsSummaries: Record<string, string> = {
   'clients/ruby': 'The Ruby gem ndb (Ndb::Client): collections, queries, aggregate, watch, streams with the worker (retry tiers, max age), the Redis Streams commands (xadd, ...), the ndb executable, errors.',
   'clients/rails': 'The ndb-rails gem: Ndb::Record models (where, find_by, find, to_ndb, lookup, aggregate), Ndb::Streams classes in app/streams (append, perform, retry, perform_now), testing.',
   'clients/typescript': 'The TypeScript package @thadeu/ndb: typed collections, the query builder, aggregate, watch, streams with work (retry tiers, max age), and the ioredis and node-redis subpaths.',
+  'clients/offline': 'The package @ndbcorp/offline: the ndb query language on the device (IndexedDB in the browser, SQLite on Expo and React Native), with no daemon: collections, writes, search, aggregate, watch, TTL and the React hooks.',
+  'clients/offline-dexie': 'Move a web app from Dexie to @ndbcorp/offline: tables, where, modify, useLiveQuery, and a copy of the old data.',
   'clients/cli': 'The ndb CLI: serve, query, write and admin commands over the same HTTP API, for scripts.',
   'clients/shell': 'ndb shell: an interactive client (find, count, insert, drop, watch) with confirms, history and a script mode.',
   examples: 'Five small programs that do the same work in Go, Ruby, TypeScript and curl.',
@@ -58,6 +60,7 @@ export const llmsContexts: { file: string; title: string; pages: string[] }[] = 
   { file: 'llms-ruby.txt', title: 'ndb from Ruby', pages: ['clients', 'clients/ruby', 'query', 'streams', 'http/errors'] },
   { file: 'llms-go.txt', title: 'ndb from Go', pages: ['clients', 'clients/go', 'query', 'streams', 'http/errors'] },
   { file: 'llms-typescript.txt', title: 'ndb from TypeScript', pages: ['clients', 'clients/typescript', 'query', 'streams', 'http/errors'] },
+  { file: 'llms-offline.txt', title: 'ndb on the device (browser, React Native)', pages: ['clients/offline', 'clients/offline-dexie', 'query', 'aggregate', 'http/errors'] },
   {
     file: 'llms-http.txt',
     title: 'The ndb HTTP API',

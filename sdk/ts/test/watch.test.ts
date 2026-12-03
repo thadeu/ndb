@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, it } from 'vitest'
-import { HistoryTruncatedError, makeError } from '../src/errors.js'
+import { HistoryTruncatedError, makeError } from '@/errors'
 import { callsModel } from './fixtures.js'
 import { unixDb } from './helpers.js'
 

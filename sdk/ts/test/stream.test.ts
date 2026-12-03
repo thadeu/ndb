@@ -14,7 +14,7 @@ import {
   type Entry,
   type Stream,
   connect,
-} from '../src/index.js'
+} from '@/index'
 import { collName, unixDb } from './helpers.js'
 
 interface Order {
