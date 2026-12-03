@@ -262,6 +262,19 @@ describe.each(stores)('collection on %s', (_name, make) => {
     await db.close()
   })
 
+  it('destroys the database: a new open finds nothing', async () => {
+    const name = dbName()
+    const db = open({ name })
+
+    await db.collection('c').insert({ _id: '1' })
+    await db.destroy()
+
+    const again = open({ name })
+
+    expect(await again.collection('c').count()).toBe(0)
+    await again.close()
+  })
+
   it('keeps the data when the database opens again', async () => {
     if (_name === 'memory') {
       return

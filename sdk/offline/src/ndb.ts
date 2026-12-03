@@ -170,13 +170,7 @@ export class Ndb {
   }
 
   async close(): Promise<void> {
-    if (this.timer) {
-      clearInterval(this.timer)
-      this.timer = null
-    }
-
-    this.channel?.close()
-    this.channel = null
+    this.stop()
 
     if (this.opened) {
       await (await this.opened).close()
@@ -185,12 +179,24 @@ export class Ndb {
     this.opened = null
   }
 
-  /** destroy removes the whole database from the device. */
+  /** destroy removes the whole database from the device. The store closes itself. */
   async destroy(): Promise<void> {
     const store = await this.store()
 
-    await this.close()
+    this.stop()
     await store.destroy()
+    this.opened = null
+  }
+
+  /** stop ends the sweep timer and the channel to the other tabs. */
+  private stop(): void {
+    if (this.timer) {
+      clearInterval(this.timer)
+      this.timer = null
+    }
+
+    this.channel?.close()
+    this.channel = null
   }
 }
 
