@@ -6,6 +6,7 @@
  *   const todos = db.collection('todos', { indexes: ['done'] })
  */
 
+import { type BlobData, type BlobRef, digest, read, refOf } from './blob.js'
 import { type Change, Collection, type CollectionDef } from './collection.js'
 import { NdbError } from './errors.js'
 import { IndexedDbStore } from './indexeddb.js'
@@ -191,6 +192,42 @@ export class Ndb {
     const t = this.timer as { unref?: () => void }
 
     t.unref?.()
+  }
+
+  /**
+   * putBlob keeps bytes apart from the documents and gives the reference to
+   * put in a document field: { $blob: 'sha256:<hex>', size, type }. type
+   * defaults to the type of a Blob or File, else application/octet-stream.
+   */
+  async putBlob(data: BlobData, type?: string): Promise<BlobRef> {
+    const got = await read(data, type)
+    const ref = 'sha256:' + (await digest(got.bytes))
+
+    await this.tx(true, (t) => t.putBlob(ref, got.type, got.bytes))
+
+    return { $blob: ref, size: got.bytes.length, type: got.type }
+  }
+
+  /** getBlob gives the bytes of a blob; not_found when there is none. */
+  async getBlob(ref: BlobRef | string): Promise<Uint8Array> {
+    const key = refOf(ref)
+    const got = await this.tx(false, (t) => t.getBlob(key))
+
+    if (!got) {
+      throw new NdbError('not_found', 'no blob ' + key)
+    }
+
+    return got.data
+  }
+
+  /**
+   * deleteBlob removes a blob; true when there was one. The same bytes are
+   * one blob: every document with this reference loses it.
+   */
+  async deleteBlob(ref: BlobRef | string): Promise<boolean> {
+    const key = refOf(ref)
+
+    return this.tx(true, (t) => t.deleteBlob(key))
   }
 
   async close(): Promise<void> {

@@ -1,11 +1,12 @@
 /**
  * IndexedDbStore keeps the database in IndexedDB, the storage of the
  * browser: no small size limit (localStorage has about 5 MB), and
- * transactions. The schema never changes: three object stores (docs, ix,
- * meta) hold every collection, so a new collection or index needs no
- * version upgrade.
+ * transactions. Four object stores (docs, ix, meta, blobs) hold every
+ * collection, so a new collection or index needs no version upgrade.
+ * Version 2 added blobs.
  */
 
+import { toBytes } from './blob.js'
 import type { Rec, Store, StoreTx } from './store.js'
 
 export interface IndexedDbDeps {
@@ -13,7 +14,8 @@ export interface IndexedDbDeps {
   IDBKeyRange: typeof IDBKeyRange
 }
 
-const STORES = ['docs', 'ix', 'meta']
+const STORES = ['docs', 'ix', 'meta', 'blobs']
+const VERSION = 2
 
 function done<T>(req: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -41,14 +43,20 @@ export class IndexedDbStore implements Store {
   async open(name: string): Promise<void> {
     this.name = name
 
-    const req = this.api().indexedDB.open('ndb:' + name, 1)
+    const req = this.api().indexedDB.open('ndb:' + name, VERSION)
 
-    req.onupgradeneeded = () => {
+    req.onupgradeneeded = (ev) => {
       const db = req.result
 
-      db.createObjectStore('docs', { keyPath: ['c', 'id'] })
-      db.createObjectStore('ix', { keyPath: ['c', 'f', 'k', 'id'] })
-      db.createObjectStore('meta', { keyPath: 'k' })
+      if (ev.oldVersion < 1) {
+        db.createObjectStore('docs', { keyPath: ['c', 'id'] })
+        db.createObjectStore('ix', { keyPath: ['c', 'f', 'k', 'id'] })
+        db.createObjectStore('meta', { keyPath: 'k' })
+      }
+
+      if (ev.oldVersion < 2) {
+        db.createObjectStore('blobs', { keyPath: 'ref' })
+      }
     }
 
     this.db = await done(req)
@@ -125,6 +133,7 @@ export class IndexedDbStore implements Store {
     const docs = tx.objectStore('docs')
     const ix = tx.objectStore('ix')
     const meta = tx.objectStore('meta')
+    const blobs = tx.objectStore('blobs')
     const toRec = (row: { id: string; seq: number; v: number; doc: Rec['doc'] } | undefined): Rec | undefined => row && { id: row.id, seq: row.seq, v: row.v, doc: row.doc }
 
     return {
@@ -158,6 +167,23 @@ export class IndexedDbStore implements Store {
       getMeta: async (key) => (await done(meta.get(key)))?.v,
       setMeta: async (key, value) => {
         await done(meta.put({ k: key, v: value }))
+      },
+      putBlob: async (ref, type, data) => {
+        await done(blobs.put({ ref, type, data }))
+      },
+      getBlob: async (ref) => {
+        const row = await done(blobs.get(ref))
+
+        return row && { type: row.type, data: toBytes(row.data) }
+      },
+      deleteBlob: async (ref) => {
+        if (!(await done(blobs.count(ref)))) {
+          return false
+        }
+
+        await done(blobs.delete(ref))
+
+        return true
       },
     }
   }

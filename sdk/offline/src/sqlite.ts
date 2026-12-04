@@ -1,9 +1,11 @@
 /**
  * SqliteStore keeps the database in SQLite, through a small driver. Expo
  * (expo-sqlite) and React Native (op-sqlite) are drivers of a few lines,
- * in their own entry points. Three tables hold every collection.
+ * in their own entry points. Three tables hold every collection, and
+ * ndb_blobs the blobs.
  */
 
+import { toBytes } from './blob.js'
 import type { Rec, Store, StoreTx } from './store.js'
 
 /** SqliteDriver is what a store needs from a SQLite library. */
@@ -21,6 +23,7 @@ const SCHEMA = [
   'CREATE TABLE IF NOT EXISTS ndb_docs (c TEXT NOT NULL, id TEXT NOT NULL, seq INTEGER NOT NULL, v INTEGER NOT NULL, doc TEXT NOT NULL, PRIMARY KEY (c, id))',
   'CREATE TABLE IF NOT EXISTS ndb_ix (c TEXT NOT NULL, f TEXT NOT NULL, k TEXT NOT NULL, id TEXT NOT NULL, PRIMARY KEY (c, f, k, id))',
   'CREATE TABLE IF NOT EXISTS ndb_meta (k TEXT PRIMARY KEY, v TEXT)',
+  'CREATE TABLE IF NOT EXISTS ndb_blobs (ref TEXT PRIMARY KEY, type TEXT NOT NULL, data BLOB)',
 ]
 
 export class SqliteStore implements Store {
@@ -52,6 +55,7 @@ export class SqliteStore implements Store {
     await d.run('DELETE FROM ndb_docs')
     await d.run('DELETE FROM ndb_ix')
     await d.run('DELETE FROM ndb_meta')
+    await d.run('DELETE FROM ndb_blobs')
     await this.close()
   }
 
@@ -113,6 +117,22 @@ export class SqliteStore implements Store {
         return rows[0] ? JSON.parse(rows[0].v as string) : undefined
       },
       setMeta: (key, value) => d.run('INSERT OR REPLACE INTO ndb_meta (k, v) VALUES (?, ?)', [key, JSON.stringify(value ?? null)]),
+      putBlob: (ref, type, data) => d.run('INSERT OR REPLACE INTO ndb_blobs (ref, type, data) VALUES (?, ?, ?)', [ref, type, data]),
+      // An empty blob is kept as NULL by some drivers.
+      getBlob: async (ref) => {
+        const rows = await d.all('SELECT type, data FROM ndb_blobs WHERE ref = ?', [ref])
+
+        return rows[0] ? { type: rows[0].type as string, data: toBytes(rows[0].data ?? new Uint8Array(0)) } : undefined
+      },
+      deleteBlob: async (ref) => {
+        if (!(await d.all('SELECT 1 FROM ndb_blobs WHERE ref = ?', [ref])).length) {
+          return false
+        }
+
+        await d.run('DELETE FROM ndb_blobs WHERE ref = ?', [ref])
+
+        return true
+      },
     }
   }
 }

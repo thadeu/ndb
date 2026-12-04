@@ -80,6 +80,20 @@ const { rows, loading } = useSearch(history, { query: { server }, sort: { at: -1
 - There is no list of dependencies: the hook reads again when the body changes.
 - A write in another tab updates the hook too.
 
+## Files (Blob)
+
+Dexie keeps a `Blob` in a field. Here a document is JSON: keep the bytes with `putBlob` and put the reference in the document. See [Blobs](offline.md#blobs).
+
+```ts
+// Dexie
+await db.photos.add({ name: file.name, file })
+
+// @ndbcorp/offline
+await photos.insert({ name: file.name, file: await db.putBlob(file) })
+
+const bytes = await db.getBlob(photo.file)
+```
+
 ## Copy the old data
 
 Read the Dexie tables once, write them to ndb, and then delete the Dexie database:

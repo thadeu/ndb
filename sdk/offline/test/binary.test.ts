@@ -22,7 +22,7 @@ describe('a binary value in a document', () => {
   }
 
   it('names the field and points to the blob store', async () => {
-    await expect(files().insert({ _id: 'a', photos: [{ file: new Uint8Array(1) }] })).rejects.toThrow(/photos\.file.*db\.blob\.put/)
+    await expect(files().insert({ _id: 'a', photos: [{ file: new Uint8Array(1) }] })).rejects.toThrow(/photos\.file.*db\.putBlob/)
   })
 
   it('refuses a binary value in an update', async () => {
