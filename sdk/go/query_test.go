@@ -269,6 +269,38 @@ func TestQuerySortLimitSkipFields(t *testing.T) {
 	}
 }
 
+func TestQueryLast(t *testing.T) {
+	ctx := context.Background()
+	calls := seedCalls(t)
+
+	cases := []struct {
+		name string
+		q    *Query[Call]
+		want string
+	}{
+		{"the end of the sort", calls.Query().Sort(Desc("duration")), "c3"},
+		{"no sort: by _id", calls.Query(Eq("status", "answered")), "c4"},
+		{"the end of a limit", calls.Query().Sort(Asc("_id")).Limit(2), "c2"},
+		{"the end of a page", calls.Query().Sort(Asc("_id")).Page(2, 2), "c4"},
+	}
+
+	for _, tc := range cases {
+		last, err := tc.q.Last(ctx)
+
+		if err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+
+		if last.CallID != tc.want {
+			t.Fatalf("%s: got %s, want %s", tc.name, last.CallID, tc.want)
+		}
+	}
+
+	if _, err := calls.Query(Eq("status", "none")).Last(ctx); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("last with no row: want ErrNotFound, got %v", err)
+	}
+}
+
 func TestQueryFirstAndCount(t *testing.T) {
 	ctx := context.Background()
 	calls := seedCalls(t)

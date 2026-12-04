@@ -52,6 +52,16 @@ describe('query builder', () => {
     expect(await calls.query({ status: 'zzz' }).first()).toBeNull()
   })
 
+  it('returns the last row: the end of the order, or of the window', async () => {
+    expect((await calls.sort({ dur: -1 }).last())?.dur).toBe(0)
+    expect((await calls.query({ status: 'missed' }).sort({ _id: 1 }).last())?._id).toBe('c09')
+    expect((await calls.query({ status: 'missed' }).last())?._id).toBe('c09')
+    expect((await calls.sort({ _id: 1 }).limit(3).last())?._id).toBe('c02')
+    expect((await calls.sort({ _id: 1 }).page(2, 4).last())?._id).toBe('c07')
+    expect((await calls.last())?._id).toBe('c11')
+    expect(await calls.query({ status: 'zzz' }).last()).toBeNull()
+  })
+
   it('pages with page(n, size)', async () => {
     const p3 = await calls.sort({ _id: 1 }).page(3, 4)
 

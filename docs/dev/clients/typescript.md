@@ -226,6 +226,16 @@ const rows = await logs.query({ lvl: 'error' }).sort({ at: -1 }).limit(50).all()
 rows[0]._coll // 'logs-2026-11'
 ```
 
+### First and last
+
+```ts
+const newest = await calls.query({ status: 'answered' }).sort({ at: -1 }).first() // or null
+const oldest = await calls.query({ status: 'answered' }).sort({ at: -1 }).last()  // or null
+const latest = await calls.last() // by _id
+```
+
+`last()` is the end of the order of the first row: the sort is turned around and one row is read. With no sort, the order is `_id` (a UUIDv7 `_id` is time ordered). With a limit, a skip or a cursor, it is the last row of that window (the window is read whole).
+
 ### Count
 
 ```ts

@@ -24,6 +24,7 @@ export {
   type WriteResult,
 } from './collection.js'
 export { NdbError } from './errors.js'
+export { Query } from './builder.js'
 export type { Rec, Store, StoreTx } from './store.js'
 export { SqliteStore, type SqliteDriver } from './sqlite.js'
 export type { Doc } from './value.js'

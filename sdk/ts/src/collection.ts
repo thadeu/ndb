@@ -429,6 +429,11 @@ export class Collection<F extends Fields> {
     return new Query<F>(this).first()
   }
 
+  // The last row by _id (see Query.last).
+  last(): Promise<Row<F> | null> {
+    return new Query<F>(this).last()
+  }
+
   // Every row, page by page.
   each(): AsyncGenerator<Row<F>> {
     return new Query<F>(this).each()

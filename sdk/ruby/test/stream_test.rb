@@ -219,10 +219,12 @@ class StreamTest < Minitest::Test
   end
 
   def test_blocking_read_outlives_the_client_timeout
+    # The group is made with the normal client: on a busy runner a write can
+    # take more than 0.3 s. Only the blocking read uses the short timeout.
+    @stream.group("workers").create
+
     short = Ndb::Client.new(socket: TestDaemon.socket, timeout: 0.3)
     group = short.stream(@stream.name).group("workers")
-
-    group.create
 
     started = now
 

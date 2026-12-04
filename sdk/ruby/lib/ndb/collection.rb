@@ -404,6 +404,18 @@ module Ndb
 
     def first = limit(1).all.first
 
+    # The last row: the end of the order of #first. The sort is turned
+    # around and the daemon gives one row. With no sort, the order is _id (a
+    # UUIDv7 _id is time ordered). With limit, skip or after, it is the last
+    # row of that window, so the window is read whole.
+    def last
+      return all.last if @options[:limit] || @options[:skip] || @options[:after]
+
+      sort = @options[:sort] ? @options[:sort].transform_values { |dir| -dir } : { "_id" => -1 }
+
+      with(sort: sort, limit: 1).all.first
+    end
+
     # One page: rows, next cursor, total (with count: true via #page(count: true)).
     def page(count: false)
       body = body_hash

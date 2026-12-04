@@ -184,6 +184,47 @@ func (q *Query[T]) First(ctx context.Context) (T, error) {
 	return zero, ErrNotFound
 }
 
+// Last returns the last row, or ErrNotFound when no row matches. It is the
+// end of the order of First: the sort is turned around and the daemon gives
+// one row. With no sort, the order is _id (a UUIDv7 _id is time ordered).
+// With Limit, Skip or After, it is the last row of that window, so the
+// window is read whole.
+func (q *Query[T]) Last(ctx context.Context) (T, error) {
+	var zero T
+
+	if q.limit > 0 || q.skip > 0 || q.after != "" {
+		rows, err := q.All(ctx)
+
+		if err != nil {
+			return zero, err
+		}
+
+		if len(rows) == 0 {
+			return zero, ErrNotFound
+		}
+
+		return rows[len(rows)-1], nil
+	}
+
+	body := q.body()
+	body.Sort = sortOrder{Desc("_id")}
+	body.Limit = 1
+
+	if len(q.sort) > 0 {
+		body.Sort = make(sortOrder, len(q.sort))
+
+		for i, k := range q.sort {
+			body.Sort[i] = SortKey{field: k.field, dir: -k.dir}
+		}
+	}
+
+	for v, err := range q.rows(ctx, body) {
+		return v, err
+	}
+
+	return zero, ErrNotFound
+}
+
 // Count returns how many documents match the query (POST /{coll}/_count).
 // Limit, Skip and Sort do not change it.
 func (q *Query[T]) Count(ctx context.Context) (int, error) {
