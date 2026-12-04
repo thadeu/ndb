@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.33.0] - 2026-12-04
+
 ### Added
 
 - **`@ndbcorp/offline`: blobs.** `db.putBlob(data, type?)` keeps a photo, a video, a CSV or a PDF apart from the documents and gives the reference of the daemon (`{ $blob: 'sha256:...', size, type }`); `db.getBlob(ref)` gives the bytes; `db.deleteBlob(ref)` removes them (only on the device). It takes a `Uint8Array`, an `ArrayBuffer`, a `Blob` or `File`, or a string. IndexedDB, SQLite and memory keep the bytes; the IndexedDB database of 1.32.0 is upgraded on the first open. SHA-256 uses `crypto.subtle`, or its own code where there is none (Hermes). See `docs/dev/clients/offline.md#blobs`.
@@ -889,7 +891,8 @@ First release.
 - Release tooling: static binaries for Linux and macOS, multi-arch image at `ghcr.io/thadeu/ndb`.
 - Docs in `docs/dev/`, a docs site, and deploy examples (single VM, cross-VM with WireGuard).
 
-[Unreleased]: https://github.com/thadeu/ndb/compare/v1.32.0...HEAD
+[Unreleased]: https://github.com/thadeu/ndb/compare/v1.33.0...HEAD
+[1.33.0]: https://github.com/thadeu/ndb/compare/v1.32.0...v1.33.0
 [1.32.0]: https://github.com/thadeu/ndb/compare/v1.31.1...v1.32.0
 [1.31.1]: https://github.com/thadeu/ndb/compare/v1.31.0...v1.31.1
 [1.31.0]: https://github.com/thadeu/ndb/compare/v1.30.1...v1.31.0
