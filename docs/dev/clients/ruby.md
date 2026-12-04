@@ -202,7 +202,7 @@ sessions.persist("s1")                                     # => {"_id", "_v"}
 
 ## Search
 
-`query` starts an immutable search; every step returns a new one. It runs on `all`, `first`, `count`, `each` or `page`.
+`query` starts an immutable search; every step returns a new one. It runs on `all`, `first`, `last`, `count`, `each` or `page`.
 
 ```ruby
 rows = calls.query(status: "answered", duration: 30..60)
@@ -213,12 +213,15 @@ rows = calls.query(status: "answered", duration: 30..60)
 # => [{"_id" => "c1", "status" => "answered"}, ...]
 
 calls.query(status: "answered").first        # one row, or nil
+calls.query(status: "answered").sort(at: 1).last   # the end of the order, or nil
 calls.query(status: "answered").count        # POST /calls/_count
 calls.query.sort(_id: 1).limit(500).each { |row| puts row["_id"] }   # every row, page by page
 
 page = calls.query(status: "answered").limit(50).page(count: true)
 page.rows; page.next; page.total; page.plan; page.examined
 ```
+
+`last` is the end of the order of the first row: the sort is turned around and one row is read. With no sort, the order is `_id` (a UUIDv7 `_id` is time ordered). With a limit, a skip or a cursor, it is the last row of that window (the window is read whole).
 
 `query` takes the Ruby forms of the conditions, and turns them into the [query language](../query.md):
 

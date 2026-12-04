@@ -19,6 +19,16 @@ class CollectionTest < Minitest::Test
     assert_equal %w[c2], @calls.raw_query("n" => { "$gt" => 1 }).query(n: 2).all.map { |r| r["_id"] }
   end
 
+  def test_last_is_the_end_of_the_order_or_of_the_window
+    @calls.insert([{ _id: "c1", status: "a", n: 3 }, { _id: "c2", status: "b", n: 1 }, { _id: "c3", status: "b", n: 2 }])
+
+    assert_equal "c2", @calls.query.sort(n: -1).last["_id"]
+    assert_equal "c3", @calls.query(status: "b").last["_id"]
+    assert_equal "c2", @calls.query.sort(_id: 1).limit(2).last["_id"]
+    assert_equal "c3", @calls.query.sort(_id: 1).skip(1).last["_id"]
+    assert_nil @calls.query(status: "z").last
+  end
+
   def test_writes_by_id_and_by_query
     @calls.insert([{ _id: "a", status: "q", n: 1 }, { _id: "b", status: "q", n: 1 }])
 

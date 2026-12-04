@@ -123,6 +123,27 @@ const more = await todos.search({ query: { done: false }, sort: { at: -1 }, limi
 const open = await todos.count({ done: false })
 ```
 
+A query can also be built step by step, with the names of the [TypeScript client](typescript.md#query) (`@thadeu/ndb`). Each step gives a new query; `await` (or `all()`) runs it.
+
+```ts
+const open = await todos.query({ done: false }).sort({ at: -1 }).limit(20)
+const newest = await todos.query({ done: false }).sort({ at: -1 }).first() // or null
+const oldest = await todos.query({ done: false }).sort({ at: -1 }).last()  // or null
+const n = await todos.query({ done: false }).count()
+
+for await (const todo of todos.query({ done: false }).limit(500).each()) {
+  // every row, 500 per page
+}
+
+const q = todos.sort({ at: -1 }).limit(20)
+const page1 = await q
+const page2 = await q.after(q.nextCursor)
+```
+
+- Steps: `query` (ANDed), `not`, `or`, `sort`, `limit`, `skip`, `page(n, size)`, `after`, `fields`. Then `all`, `first`, `last`, `count` or `each`. The collection has the same names as shortcuts: `todos.first()`, `todos.last()`, `todos.all()`, `todos.each()`.
+- `last()` is the end of the order of the first row: the sort is turned around and one row is read. With no sort, the order is `_id` (a UUIDv7 `_id` is time ordered). With a limit, a skip or a cursor, it is the last row of that window (the window is read whole).
+- The rows have `_v`, as with the TypeScript client.
+
 The body of `search` is the body of `POST /{c}/_search`: `query`, `sort`, `fields`, `limit`, `skip`, `after`, `count`, `versions`, `per`. See [the queries page](../http/queries.md).
 
 - `limit` 0 (or no `limit`) gives every row.

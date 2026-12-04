@@ -6,6 +6,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- **`last()` in every client.** `last()` (Go `Last(ctx)`, Ruby `last`) gives the last row of a query: the sort is turned around and one row is read. With no sort, the order is `_id`. With a limit, a skip or a cursor, it is the last row of that window. Rails had `last` already.
+- **`@ndbcorp/offline`: a query built step by step,** with the names of `@thadeu/ndb`: `todos.query({ done: false }).sort({ at: -1 }).limit(20)`, then `await`, `all()`, `first()`, `last()`, `count()` or `each()` (`for await`, page by page). Also `not`, `or`, `skip`, `page`, `after` with `nextCursor`, and `fields`. The Dexie page maps `toArray`, `first`, `last` and `each` to them.
+
 ### Removed
 
 - **The `ndb-ui` binaries and `install.sh --ui`.** The console is a Docker image only: `ghcr.io/thadeu/ndb-ui`, or `ghcr.io/thadeu/ndb-stack` with the daemon. `install.sh --ui` (and `NDB_COMPONENT=ui`) now stops and prints the `docker run` line. The release of 1.33.0 has no `ndb-ui` files; 1.32.0 and older keep theirs. The binaries were uploaded from the private repository with a personal token, and failed when its rate limit ran out.

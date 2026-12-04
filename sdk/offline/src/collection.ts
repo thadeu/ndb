@@ -5,6 +5,7 @@
  */
 
 import { FindPipeline, type Page, parseAggregate } from './agg.js'
+import { Query as QueryBuilder } from './builder.js'
 import { NdbError } from './errors.js'
 import { SEP, docKeys, encodeKey, rangeable, uniqueKeys } from './keys.js'
 import type { Ndb } from './ndb.js'
@@ -153,6 +154,63 @@ export class Collection {
 
       return rec && this.visible(rec.doc) ? withVersion(rec) : null
     })
+  }
+
+  /** A search built step by step (see builder.ts). No filter matches every document. */
+  query(filter?: Doc): QueryBuilder {
+    const q = new QueryBuilder(this)
+
+    return filter === undefined ? q : q.query(filter)
+  }
+
+  not(filter: Doc): QueryBuilder {
+    return new QueryBuilder(this).not(filter)
+  }
+
+  or(...filters: Doc[]): QueryBuilder {
+    return new QueryBuilder(this).or(...filters)
+  }
+
+  sort(spec: Record<string, 1 | -1>): QueryBuilder {
+    return new QueryBuilder(this).sort(spec)
+  }
+
+  limit(n: number): QueryBuilder {
+    return new QueryBuilder(this).limit(n)
+  }
+
+  skip(n: number): QueryBuilder {
+    return new QueryBuilder(this).skip(n)
+  }
+
+  page(n: number, size: number): QueryBuilder {
+    return new QueryBuilder(this).page(n, size)
+  }
+
+  after(token: string): QueryBuilder {
+    return new QueryBuilder(this).after(token)
+  }
+
+  fields(...names: string[]): QueryBuilder {
+    return new QueryBuilder(this).fields(...names)
+  }
+
+  all(): Promise<Doc[]> {
+    return new QueryBuilder(this).all()
+  }
+
+  first(): Promise<Doc | null> {
+    return new QueryBuilder(this).first()
+  }
+
+  /** The last document by _id (see Query.last). */
+  last(): Promise<Doc | null> {
+    return new QueryBuilder(this).last()
+  }
+
+  /** Every document, page by page. */
+  each(): AsyncGenerator<Doc> {
+    return new QueryBuilder(this).each()
   }
 
   /** search runs a search body of the daemon: { query, sort, fields, limit, skip, after, count, per }. */

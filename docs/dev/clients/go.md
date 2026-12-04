@@ -258,6 +258,7 @@ rows, err := calls.
 - `Fields` returns only these fields. The other struct fields keep their zero value.
 - `Page(n, size)` sets `Skip` and `Limit` for page `n` (from 1).
 - `First(ctx)` returns the first row, or `ErrNotFound`.
+- `Last(ctx)` returns the last row, or `ErrNotFound`: the end of the order of the first row: the sort is turned around and one row is read. With no sort, the order is `_id` (a UUIDv7 `_id` is time ordered). With a limit, a skip or a cursor, it is the last row of that window (the window is read whole).
 - The SDK has no explain call. To see the plan counters, send `"explain": true` in a raw `find` request and read the `X-Ndb-Explain` header. See the query language doc.
 
 ### Queries built elsewhere

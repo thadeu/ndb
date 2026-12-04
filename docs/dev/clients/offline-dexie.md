@@ -49,13 +49,15 @@ const kv = db.collection('kv')
 | Dexie | ndb |
 |---|---|
 | `db.kv.get(key)` | `kv.get(key)` |
-| `db.history.where({ server }).toArray()` | `(await history.search({ query: { server } })).rows` |
+| `db.history.where({ server }).toArray()` | `await history.query({ server })` (or `.all()`) |
+| `.first()` / `.last()` | `.first()` / `.last()` |
+| `.each((r) => ...)` | `for await (const r of history.query({ server }).each())` |
 | `db.history.where('server').anyOf(a, b)` | `query: { server: { $in: [a, b] } }` |
 | `db.history.where('at').between(a, b)` | `query: { at: { $gte: a, $lt: b } }` |
 | `.filter((r) => r.path.includes('logs'))` | `query: { path: { $regex: 'logs' } }` |
-| `.reverse().sortBy('at')` | `sort: { at: -1 }` |
-| `.offset(20).limit(10)` | `skip: 20, limit: 10`, or `after: next` for the next page |
-| `.count()` | `history.count(query)` |
+| `.reverse().sortBy('at')` | `.sort({ at: -1 })` |
+| `.offset(20).limit(10)` | `.skip(20).limit(10)`, or `.after(q.nextCursor)` for the next page |
+| `.count()` | `.count()`, or `history.count(query)` |
 | (by hand) | `history.aggregate([{ $group: { _id: '$server', n: { $count: {} } } }])` |
 
 In Dexie a query can use one index, and other conditions go in a JavaScript `filter`. In ndb a query is one object: the package picks the index, and matches the rest.

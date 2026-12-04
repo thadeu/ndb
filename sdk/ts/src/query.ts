@@ -95,6 +95,28 @@ export class Query<F extends Fields, R = Row<F>> implements PromiseLike<R[]> {
     return null
   }
 
+  // The last row: the end of the order of first(). The sort is turned
+  // around and the daemon gives one row. With no sort, the order is _id (a
+  // UUIDv7 _id is time ordered). With limit, skip or after, it is the last
+  // row of that window, so the window is read whole.
+  async last(): Promise<R | null> {
+    const { sort, limit, skip, after } = this.state
+
+    if (limit !== undefined || skip !== undefined || after !== undefined) {
+      const rows = await this.all()
+
+      return rows[rows.length - 1] ?? null
+    }
+
+    const reversed = sort ? Object.fromEntries(Object.entries(sort).map(([k, dir]) => [k, -dir])) : { _id: -1 }
+
+    for await (const row of this.rows({ ...this.body(), sort: reversed, limit: 1 })) {
+      return row
+    }
+
+    return null
+  }
+
   // How many documents match (POST /{coll}/_count). limit, skip and sort do
   // not change it.
   async count(): Promise<number> {
