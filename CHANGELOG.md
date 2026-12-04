@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- **`@ndbcorp/offline`: blobs.** `db.putBlob(data, type?)` keeps a photo, a video, a CSV or a PDF apart from the documents and gives the reference of the daemon (`{ $blob: 'sha256:...', size, type }`); `db.getBlob(ref)` gives the bytes; `db.deleteBlob(ref)` removes them (only on the device). It takes a `Uint8Array`, an `ArrayBuffer`, a `Blob` or `File`, or a string. IndexedDB, SQLite and memory keep the bytes; the IndexedDB database of 1.32.0 is upgraded on the first open. SHA-256 uses `crypto.subtle`, or its own code where there is none (Hermes). See `docs/dev/clients/offline.md#blobs`.
+
 ### Fixed
 
 - **`@ndbcorp/offline`: a binary value is refused, not lost.** A `Blob`, an `ArrayBuffer` or a typed array in a document (on insert, upsert or update) was kept as `{}` or as an object of numbers, with no error. Now the write throws `invalid_doc` with the name of the field, and keeps nothing.

@@ -5,12 +5,18 @@
 
 import type { Rec, Store, StoreTx } from './store.js'
 
+interface Bytes {
+  type: string
+  data: Uint8Array
+}
+
 type Undo = () => void
 
 export class MemoryStore implements Store {
   private docs = new Map<string, Map<string, Rec>>()
   private ix = new Map<string, Map<string, Set<string>>>()
   private meta = new Map<string, unknown>()
+  private blobs = new Map<string, Bytes>()
   private queue: Promise<unknown> = Promise.resolve()
 
   async open(): Promise<void> {}
@@ -21,6 +27,7 @@ export class MemoryStore implements Store {
     this.docs.clear()
     this.ix.clear()
     this.meta.clear()
+    this.blobs.clear()
   }
 
   /** tx runs one transaction at a time; a throw undoes its writes. */
@@ -155,6 +162,29 @@ export class MemoryStore implements Store {
 
         writable().push(() => (had ? this.meta.set(key, old) : this.meta.delete(key)))
         this.meta.set(key, clone(value))
+      },
+      putBlob: async (ref, type, data) => {
+        const old = this.blobs.get(ref)
+
+        writable().push(() => (old ? this.blobs.set(ref, old) : this.blobs.delete(ref)))
+        this.blobs.set(ref, { type, data: data.slice() })
+      },
+      getBlob: async (ref) => {
+        const b = this.blobs.get(ref)
+
+        return b && { type: b.type, data: b.data.slice() }
+      },
+      deleteBlob: async (ref) => {
+        const old = this.blobs.get(ref)
+
+        if (!old) {
+          return false
+        }
+
+        writable().push(() => this.blobs.set(ref, old))
+        this.blobs.delete(ref)
+
+        return true
       },
     }
   }

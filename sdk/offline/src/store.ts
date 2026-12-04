@@ -8,6 +8,7 @@
  *   docs  (coll, id) -> Rec        the documents
  *   ix    (coll, field, key, id)    the index keys (a string order)
  *   meta  key -> value             counters and the state of indexes
+ *   blobs ref -> type, bytes        the blobs (ref is sha256:<hex>)
  */
 
 import type { Doc } from './value.js'
@@ -44,6 +45,13 @@ export interface StoreTx {
 
   getMeta(key: string): Promise<unknown>
   setMeta(key: string, value: unknown): Promise<void>
+
+  /** putBlob keeps the bytes of ref (it puts them again when ref is there). */
+  putBlob(ref: string, type: string, data: Uint8Array): Promise<void>
+  getBlob(ref: string): Promise<{ type: string; data: Uint8Array } | undefined>
+
+  /** deleteBlob is true when there was a blob. */
+  deleteBlob(ref: string): Promise<boolean>
 }
 
 export interface Store {

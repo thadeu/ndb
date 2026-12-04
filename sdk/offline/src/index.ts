@@ -8,6 +8,7 @@ import { Ndb } from './ndb.js'
 export default Ndb
 
 export { Ndb, type NdbOptions } from './ndb.js'
+export type { BlobData, BlobRef } from './blob.js'
 export {
   Collection,
   type AggregateOptions,

@@ -225,6 +225,28 @@ import { open } from '@op-engineering/op-sqlite'
 const db = new Ndb('my-app', { store: new OpSqliteStore({ open }) })
 ```
 
+## Blobs
+
+A photo, a short video, a CSV or a PDF goes in the blob store, not in a document. A document is JSON, and JSON can not keep bytes: a `Blob`, an `ArrayBuffer` or a typed array in a document is refused with `invalid_doc`. `putBlob` keeps the bytes and gives the reference of the daemon; the document keeps only the reference.
+
+```ts
+const ref = await db.putBlob(file) // a File from <input type="file">
+// { $blob: 'sha256:9f86d0...', size: 18234567, type: 'video/mp4' }
+
+await videos.insert({ name: file.name, file: ref })
+
+const bytes = await db.getBlob(ref) // Uint8Array
+const url = URL.createObjectURL(new Blob([bytes], { type: ref.type }))
+
+await db.deleteBlob(ref) // true when there was a blob
+```
+
+- `putBlob(data, type?)` takes a `Uint8Array`, an `ArrayBuffer`, a `Blob` or `File`, or a string (UTF-8). `type` defaults to the type of the `Blob`, else `application/octet-stream`.
+- `getBlob` and `deleteBlob` take the reference, `'sha256:<hex>'` or the bare hex. A blob that is not there: `getBlob` throws `not_found`. A bad reference: `invalid_blob_ref`.
+- The reference is the SHA-256 of the bytes, as on the daemon (`putBlob` and `getBlob` of the [TypeScript client](typescript.md) have the same names). The same bytes are one blob: `deleteBlob` removes it for every document that has the reference. Only the offline package has `deleteBlob`; space on a device is small.
+- Where the bytes live: an object store `blobs` in IndexedDB (the database of 1.32.0 is upgraded on the first open; a tab that still runs 1.32.0 must reload), a table `ndb_blobs` in SQLite, a `Map` in `MemoryStore`.
+- Size: a browser gives a site a part of the free disk, and can delete the data of a site that is not used. Call `navigator.storage.persist()` to ask it to keep the data. On a phone, a blob is read whole into memory: keep each one to some tens of MB.
+
 ## Other stores
 
 A store keeps the documents and the index keys. It knows nothing of queries: the package plans and matches. To use another SQLite library, give `SqliteStore` a driver with `all`, `run` and `close`:
@@ -243,11 +265,11 @@ const store = new SqliteStore(async (name) => {
 })
 ```
 
-A store of your own implements `Store` (`open`, `tx`, `close`, `destroy`). The contract is in `sdk/offline/src/store.ts`, and the suite every store passes is `sdk/offline/test/store.contract.ts`.
+A store of your own implements `Store` (`open`, `tx`, `close`, `destroy`), and its transaction has the blob calls (`putBlob`, `getBlob`, `deleteBlob`). The contract is in `sdk/offline/src/store.ts`, and the suite every store passes is `sdk/offline/test/store.contract.ts`.
 
 ## Errors
 
-A refused call throws `NdbError`. Its `code` is the code of the daemon: `invalid_query`, `invalid_pipeline`, `invalid_field`, `unknown_operator`, `no_update`, `conflicting_update`, `immutable_id`, `empty_filter`, `unindexed_many`, `duplicate_id`, `unique_violation`, `invalid_id`, `invalid_doc`, `cursor_invalid`, `cursor_mismatch`, `ttl_not_enabled`. Two codes are only here: `no_store` (no IndexedDB, and no store given) and `invalid_duration`.
+A refused call throws `NdbError`. Its `code` is the code of the daemon: `invalid_query`, `invalid_pipeline`, `invalid_field`, `unknown_operator`, `no_update`, `conflicting_update`, `immutable_id`, `empty_filter`, `unindexed_many`, `duplicate_id`, `unique_violation`, `invalid_id`, `invalid_doc`, `cursor_invalid`, `cursor_mismatch`, `ttl_not_enabled`, `not_found`, `invalid_blob_ref`. Two codes are only here: `no_store` (no IndexedDB, and no store given) and `invalid_duration`.
 
 ```ts
 import { NdbError } from '@ndbcorp/offline'
@@ -264,8 +286,8 @@ try {
 ## Not in this version
 
 - The sync with a daemon or with Ndb Cloud.
-- `$lookup`, collection patterns (`logs-*`), databases, blobs, encrypted and blind fields, streams, watch with `ack`.
-- A binary value in a document (`Blob`, `ArrayBuffer`, a typed array such as `Uint8Array`) is refused with `invalid_doc`: a document is JSON, and JSON can not keep bytes. A blob store (`db.blob.put`, `get`, `delete`, with the `$blob` reference of the daemon) is the next step.
+- `$lookup`, collection patterns (`logs-*`), databases, encrypted and blind fields, streams, watch with `ack`.
+- A range read of a blob (`Range` on the daemon): `getBlob` gives all the bytes.
 - `explain` and `snapshot` are accepted and do nothing.
 
 ## Size and speed

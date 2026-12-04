@@ -39,7 +39,7 @@ function isBinary(v: unknown): boolean {
  */
 export function checkDollarKeys(v: unknown, prefix = ''): void {
   if (isBinary(v)) {
-    throw fail('invalid_doc', 'field "' + prefix + '" is binary (Blob, ArrayBuffer or typed array): keep it with db.blob.put and put the reference in the document')
+    throw fail('invalid_doc', 'field "' + prefix + '" is binary (Blob, ArrayBuffer or typed array): keep it with db.putBlob and put the reference in the document')
   }
 
   if (Array.isArray(v)) {

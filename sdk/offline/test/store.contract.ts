@@ -40,6 +40,36 @@ export function storeContract(name: string, make: () => Store): void {
       await s.close()
     })
 
+    it('puts, gets and deletes blob bytes, and undoes them with the transaction', async () => {
+      const s = await opened()
+      const bytes = new Uint8Array([0, 1, 2, 255])
+
+      await s.tx(true, (t) => t.putBlob('sha256:aa', 'image/png', bytes))
+
+      const got = await s.tx(false, (t) => t.getBlob('sha256:aa'))
+
+      expect(got?.type).toBe('image/png')
+      expect(got?.data).toBeInstanceOf(Uint8Array)
+      expect([...got!.data]).toEqual([0, 1, 2, 255])
+      expect(await s.tx(false, (t) => t.getBlob('sha256:bb'))).toBeUndefined()
+
+      const failed = s.tx(true, async (t) => {
+        await t.putBlob('sha256:cc', 'text/plain', bytes)
+        await t.deleteBlob('sha256:aa')
+
+        throw new Error('stop')
+      })
+
+      await expect(failed).rejects.toThrow('stop')
+      expect(await s.tx(false, (t) => t.getBlob('sha256:cc'))).toBeUndefined()
+      expect(await s.tx(false, (t) => t.getBlob('sha256:aa'))).toBeDefined()
+
+      expect(await s.tx(true, (t) => t.deleteBlob('sha256:aa'))).toBe(true)
+      expect(await s.tx(true, (t) => t.deleteBlob('sha256:aa'))).toBe(false)
+      expect(await s.tx(false, (t) => t.getBlob('sha256:aa'))).toBeUndefined()
+      await s.close()
+    })
+
     it('keeps a copy: a change to a read document does not change the store', async () => {
       const s = await opened()
 
