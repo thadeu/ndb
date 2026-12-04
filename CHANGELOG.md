@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Removed
+
+- **The `ndb-ui` binaries and `install.sh --ui`.** The console is a Docker image only: `ghcr.io/thadeu/ndb-ui`, or `ghcr.io/thadeu/ndb-stack` with the daemon. `install.sh --ui` (and `NDB_COMPONENT=ui`) now stops and prints the `docker run` line. The release of 1.33.0 has no `ndb-ui` files; 1.32.0 and older keep theirs. The binaries were uploaded from the private repository with a personal token, and failed when its rate limit ran out.
+
 ## [1.33.0] - 2026-12-04
 
 ### Added

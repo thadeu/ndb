@@ -116,9 +116,10 @@ docker run -p 7070:7070 -p 4321:4321 -v ndb-data:/var/lib/ndb ghcr.io/thadeu/ndb
 `ndb-ui` is a self-hosted web console: connections (local socket or TCP with a token), Overview, a Browser with a JSON tree editor, Dev Tools for raw requests, a live Watch, and Backups. It runs on your side, with no account.
 
 ```bash
-curl -fsSL https://ndb.clowk.in/install.sh | bash -s -- --ui && ndb-ui     # http://127.0.0.1:4321
-docker run -p 127.0.0.1:4321:4321 -e NDB_URL=tcp://:<token>@10.10.0.1:7070 ghcr.io/thadeu/ndb-ui
+docker run -p 127.0.0.1:4321:4321 -e NDB_URL=tcp://:<token>@10.10.0.1:7070 ghcr.io/thadeu/ndb-ui   # http://127.0.0.1:4321
 ```
+
+It is a Docker image only (`ndb-ui`, or `ndb-stack` with the daemon); there is no binary to install.
 
 See [docs/dev/ui.md](docs/dev/ui.md).
 

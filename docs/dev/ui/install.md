@@ -1,22 +1,17 @@
-# Install the UI
+# Run the UI
 
-`ndb-ui` is one binary with the styles and scripts inside. It needs nothing from the daemon: it uses the same HTTP API as the SDKs.
-
-## Install
-
-```bash
-curl -fsSL https://ndb.clowk.in/install.sh | bash -s -- --ui
-```
-
-The script installs `ndb-ui` instead of the daemon (`NDB_COMPONENT=ui` does the same). `NDB_VERSION=0.3.1` pins a version. Release files for Linux and macOS (amd64 and arm64) are at [Releases](https://github.com/thadeu/ndb/releases), with `ndb-ui-checksums.txt`.
+`ndb-ui` is a Docker image, `ghcr.io/thadeu/ndb-ui` (linux amd64 and arm64), with the same version as ndb. There is no binary to install (the last `ndb-ui` binaries are in the release of 1.32.0). The console needs nothing from the daemon: it uses the same HTTP API as the SDKs.
 
 ## Run
 
 ```bash
-ndb-ui                                   # http://127.0.0.1:4321
-PORT=8080 ndb-ui                          # another port
-NDB_URL=unix:///run/ndb/ndb.sock ndb-ui   # one fixed connection, no add form
+docker run -p 127.0.0.1:4321:4321 ghcr.io/thadeu/ndb-ui                     # http://127.0.0.1:4321
+docker run -p 127.0.0.1:8080:8080 -e PORT=8080 ghcr.io/thadeu/ndb-ui        # another port
+docker run -p 127.0.0.1:4321:4321 -v /run/ndb:/run/ndb \
+  -e NDB_URL=unix:///run/ndb/ndb.sock ghcr.io/thadeu/ndb-ui                 # one fixed connection, no add form
 ```
+
+See [Docker](docker.md) for Compose, a saved config, and the stack image.
 
 With no config, the console offers `unix:///run/ndb/ndb.sock`. Add other daemons in the **New connection** drawer. A connection is `unix:///path`, `tcp://host:port`, or `http(s)://host`. For TCP, give the bearer token of the daemon (`-token-file`).
 

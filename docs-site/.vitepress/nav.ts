@@ -239,7 +239,7 @@ export const tabs: Tab[] = [
         text: 'Start',
         items: [
           { text: 'Overview', link: '/ui' },
-          { text: 'Install', link: '/ui/install' },
+          { text: 'Run', link: '/ui/install' },
           { text: 'Docker', link: '/ui/docker' },
         ],
       },

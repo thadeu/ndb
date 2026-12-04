@@ -3,16 +3,14 @@
 #
 #   curl -fsSL https://ndb.clowk.in/install.sh | bash
 #   curl -fsSL https://ndb.clowk.in/install.sh | bash -s -- --systemd
-#   curl -fsSL https://ndb.clowk.in/install.sh | bash -s -- --ui
 #
 # Installs the ndb binary from GitHub Releases, after checking its sha256.
 # With --systemd (Linux, root) it also creates the ndb user, /var/lib/ndb and
 # /etc/ndb/ndb.yml, installs the systemd unit and starts it.
-# With --ui it installs the web console (ndb-ui) instead of the daemon.
+# The web console (ndb-ui) is a Docker image only: --ui prints how to run it.
 #
 # Environment:
 #   NDB_VERSION      version to install, with or without "v" (default: latest)
-#   NDB_COMPONENT    ndb (default) or ui; the same as --ui
 #   NDB_INSTALL_DIR  where to put the binary
 #                    (default: /usr/local/bin when writable, else ~/.local/bin)
 
@@ -25,7 +23,8 @@ CONFIG_DIR="/etc/ndb"
 UNIT_PATH="/etc/systemd/system/ndb.service"
 
 SYSTEMD=0
-COMPONENT="${NDB_COMPONENT:-ndb}"
+BIN=ndb
+CHECKSUMS=checksums.txt
 TMP=""
 
 if [ -t 1 ]; then
@@ -53,15 +52,15 @@ usage() {
   cat <<USAGE
 ndb installer
 
-Usage: install.sh [--systemd | --ui]
+Usage: install.sh [--systemd]
 
   --systemd   Linux, as root: create the ndb user, /var/lib/ndb and
               /etc/ndb/ndb.yml (only if missing), install and start ndb.service
-  --ui        install the web console (ndb-ui) instead of the daemon
+
+The web console (ndb-ui) is a Docker image: ghcr.io/thadeu/ndb-ui.
 
 Environment:
   NDB_VERSION      version to install, with or without "v" (default: latest)
-  NDB_COMPONENT    ndb (default) or ui; the same as --ui
   NDB_INSTALL_DIR  directory for the binary
                    (default: /usr/local/bin when writable, else ~/.local/bin)
 USAGE
@@ -71,7 +70,7 @@ parse_args() {
   while [ $# -gt 0 ]; do
     case "$1" in
       --systemd) SYSTEMD=1 ;;
-      --ui) COMPONENT=ui ;;
+      --ui) fail "ndb-ui is a Docker image now, with no binary: docker run -p 127.0.0.1:4321:4321 ghcr.io/thadeu/ndb-ui (see https://ndb.clowk.in/ui/docker)" ;;
       -h|--help) usage; exit 0 ;;
       *) fail "unknown option: $1 (try --help)" ;;
     esac
@@ -79,14 +78,8 @@ parse_args() {
     shift
   done
 
-  case "$COMPONENT" in
-    ndb) BIN=ndb; CHECKSUMS=checksums.txt ;;
-    ui)  BIN=ndb-ui; CHECKSUMS=ndb-ui-checksums.txt ;;
-    *) fail "unknown component: $COMPONENT (use ndb or ui)" ;;
-  esac
-
-  if [ "$COMPONENT" = ui ] && [ "$SYSTEMD" -eq 1 ]; then
-    fail "--systemd installs the daemon; it cannot go with --ui"
+  if [ "${NDB_COMPONENT:-ndb}" = ui ]; then
+    fail "ndb-ui is a Docker image now, with no binary: docker run -p 127.0.0.1:4321:4321 ghcr.io/thadeu/ndb-ui (see https://ndb.clowk.in/ui/docker)"
   fi
 }
 
@@ -297,9 +290,7 @@ main() {
   download_and_verify
   install_binary
 
-  if [ "$COMPONENT" = ui ]; then
-    log "run it: ndb-ui   (http://127.0.0.1:4321, opens unix:///run/ndb/ndb.sock; set NDB_URL for another daemon)"
-  elif [ "$SYSTEMD" -eq 1 ]; then
+  if [ "$SYSTEMD" -eq 1 ]; then
     install_systemd
   else
     log "run it: ndb serve   (data in ~/.ndb, HTTP on 127.0.0.1:7070; or re-run with --systemd)"

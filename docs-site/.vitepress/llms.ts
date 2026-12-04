@@ -48,7 +48,7 @@ export const llmsSummaries: Record<string, string> = {
   development: 'Work on ndb itself: commands, tests (CI and local), fuzzing, the SDK tests and the code rules.',
   releasing: 'How a release is made: versions, tags, artifacts.',
   ui: 'ndb-ui, the web console: connections, browser, JSON editor, dev tools, live watch and backups.',
-  'ui/install': 'Install the console binary.',
+  'ui/install': 'Run the console (a Docker image; there is no binary).',
   'ui/docker': 'Run the console in Docker, alone or in ndb-stack.',
   'ui/guide': 'One section for each screen of the console.',
 }

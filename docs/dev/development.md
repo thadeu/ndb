@@ -84,9 +84,9 @@ A push to `main` that changes `docs/`, `docs-site/`, `examples/`, `deploy/` or `
 `make tag patch|minor|major` pushes the release commit and the tag `vX.Y.Z`. CI tests the commit and, when the tests pass, runs `release.yml`, `ghcr.yml` and `publish.yml` for the tag. The full checklist is in [releasing.md](releasing.md).
 
 - `release.yml` builds the static binaries with the version in `-ldflags "-X main.version=..."`, makes tar.gz files and `checksums.txt`, and creates the GitHub release with generated notes.
-- `release.yml` also builds the console binaries and pushes the tags of the Go modules, `sdk/go/vX.Y.Z` and `sdk/go/ndbredis/vX.Y.Z`.
+- `release.yml` also pushes the tags of the Go modules, `sdk/go/vX.Y.Z` and `sdk/go/ndbredis/vX.Y.Z`.
 - `publish.yml` publishes the SDK packages at the same time: the gems `ndb`, then `ndb-rails` (job `gems`), and `@thadeu/ndb` (job `npm`).
-- `ghcr.yml` builds and pushes the images at the same time: `ghcr.io/<owner>/ndb` (multi-arch) and `ghcr.io/<owner>/ndb-ui`.
+- `ghcr.yml` builds and pushes the images at the same time: `ghcr.io/<owner>/ndb` (multi-arch). The images `ndb-ui` and `ndb-stack` are built in `thadeu/ndb-cloud`.
 
 `ndb -version` prints the version. Locally: `make dist VERSION=0.1.0`.
 

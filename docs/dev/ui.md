@@ -17,26 +17,17 @@
 
 ## Start
 
-::: code-group
-
-```bash [Binary]
-curl -fsSL https://ndb.clowk.in/install.sh | bash -s -- --ui
-ndb-ui                         # http://127.0.0.1:4321
-```
-
-```bash [Docker]
+```bash
 docker run -p 127.0.0.1:4321:4321 \
   -e NDB_URL=tcp://:<token>@10.10.0.1:7070 \
   ghcr.io/thadeu/ndb-ui
 ```
 
-:::
-
-Then open http://127.0.0.1:4321, click **New connection**, and press **Discover**. See [Install](ui/install.md) and [Docker](ui/docker.md) for every option, and the [Guide](ui/guide.md) for each screen.
+Then open http://127.0.0.1:4321, click **New connection**, and press **Discover**. See [Run](ui/install.md) and [Docker](ui/docker.md) for every option, and the [Guide](ui/guide.md) for each screen.
 
 ## Self-hosted
 
-The console is **self-hosted only**. You run it on your machine or next to your daemons, and it talks to them directly. There is no account, no login, and nothing leaves your network. It is free to use. Its code is not in this repository: you get it as the image `ghcr.io/thadeu/ndb-ui` and the `ndb-ui` binaries of each ndb release, with the same version as ndb.
+The console is **self-hosted only**. You run it on your machine or next to your daemons, and it talks to them directly. There is no account, no login, and nothing leaves your network. It is free to use. Its code is not in this repository: you get it as the image `ghcr.io/thadeu/ndb-ui` (or `ghcr.io/thadeu/ndb-stack`, the daemon and the console in one image), with the same version as ndb. There is no binary: run it with Docker.
 
 ## Security
 

@@ -139,10 +139,11 @@ test/smoke.sh
   - the maintainer runs `make tag patch|minor` on a machine.
 - CI (`.github/workflows/ci.yml`) is the only place with tests. On a `v*` tag, its `tag` job
   calls `release.yml` (binaries, GitHub Release, Go tags), `ghcr.yml` (image `ndb`) and
-  `publish.yml` (gems, npm). `docs.yml` deploys the site when docs change. The `ndb-ui`
-  release (binaries in this release, images `ndb-ui`, `ndb-stack`) is a workflow of the private
-  `thadeu/ndb-cloud` that the maintainer runs by hand after the ndb release; nothing here
-  starts it (a cross-repo dispatch used a personal token and failed when its rate limit ran out).
+  `publish.yml` (gems, npm). `docs.yml` deploys the site when docs change. `ndb-ui` is an
+  image only (no binaries, no `install.sh --ui`): the images `ndb-ui` and `ndb-stack` are a
+  workflow of the private `thadeu/ndb-cloud` that the maintainer runs by hand after the ndb
+  release; nothing here starts it (a cross-repo dispatch and a cross-repo upload used a
+  personal token and failed when its rate limit ran out).
 - Keep CI cheap: one `go test -short` pass, no `-race`, no macOS runners.
 
 ### No Claude attribution

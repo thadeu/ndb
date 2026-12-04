@@ -3,8 +3,7 @@ name: release
 # The GitHub release of a tag: the daemon binaries and the tags of the Go
 # modules. The images are in ghcr.yml and the SDK packages in publish.yml.
 # There are no Go tests here: CI calls this workflow only after its tests
-# passed on the release commit. The ndb-ui binaries are added to the same
-# release by the release workflow of thadeu/ndb-cloud, run by hand.
+# passed on the release commit.
 
 on:
   # Called by CI (ci.yml) when the tests passed on a commit with a tag v*.

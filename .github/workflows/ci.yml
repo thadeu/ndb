@@ -5,7 +5,7 @@ name: ci
 # "release: X.Y.Z" of make tag), the last jobs run the release: release.yml
 # (binaries, Go tags), ghcr.yml (image) and publish.yml (gems, npm), at the
 # same time. So a release is tested once, and make tag does not wait. The
-# ndb-ui release of thadeu/ndb-cloud is run by hand there (docs/dev/releasing.md).
+# ndb-ui images are built in thadeu/ndb-cloud, by hand (docs/dev/releasing.md).
 
 on:
   push:
