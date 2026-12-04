@@ -24,8 +24,24 @@ function fail(code: string, message: string): NdbError {
   return new NdbError(code, message)
 }
 
-/** checkDollarKeys refuses a field name that starts with $ at any depth ($blob is a blob reference). */
+/** isBinary is true for bytes, which JSON can not keep: a Blob, an ArrayBuffer or a typed array. */
+function isBinary(v: unknown): boolean {
+  if (v instanceof ArrayBuffer || ArrayBuffer.isView(v)) {
+    return true
+  }
+
+  return typeof Blob !== 'undefined' && v instanceof Blob
+}
+
+/**
+ * checkDollarKeys refuses a field name that starts with $ at any depth ($blob
+ * is a blob reference), and a binary value: it would be lost (a Blob as {}).
+ */
 export function checkDollarKeys(v: unknown, prefix = ''): void {
+  if (isBinary(v)) {
+    throw fail('invalid_doc', 'field "' + prefix + '" is binary (Blob, ArrayBuffer or typed array): keep it with db.blob.put and put the reference in the document')
+  }
+
   if (Array.isArray(v)) {
     for (const el of v) {
       checkDollarKeys(el, prefix)

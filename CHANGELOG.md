@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+
+- **`@ndbcorp/offline`: a binary value is refused, not lost.** A `Blob`, an `ArrayBuffer` or a typed array in a document (on insert, upsert or update) was kept as `{}` or as an object of numbers, with no error. Now the write throws `invalid_doc` with the name of the field, and keeps nothing.
+
 ## [1.32.0] - 2026-12-03
 
 ### Added

@@ -570,9 +570,10 @@ export class Collection {
       throw new NdbError('invalid_doc', 'a document must be an object')
     }
 
+    checkDollarKeys(input)
+
     const doc = structuredCopy(input)
 
-    checkDollarKeys(doc)
     delete doc._v
 
     if (!('_id' in doc)) {

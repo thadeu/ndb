@@ -265,6 +265,7 @@ try {
 
 - The sync with a daemon or with Ndb Cloud.
 - `$lookup`, collection patterns (`logs-*`), databases, blobs, encrypted and blind fields, streams, watch with `ack`.
+- A binary value in a document (`Blob`, `ArrayBuffer`, a typed array such as `Uint8Array`) is refused with `invalid_doc`: a document is JSON, and JSON can not keep bytes. A blob store (`db.blob.put`, `get`, `delete`, with the `$blob` reference of the daemon) is the next step.
 - `explain` and `snapshot` are accepted and do nothing.
 
 ## Size and speed
