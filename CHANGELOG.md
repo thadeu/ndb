@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.34.0] - 2026-12-04
+
 ### Added
 
 - **`last()` in every client.** `last()` (Go `Last(ctx)`, Ruby `last`) gives the last row of a query: the sort is turned around and one row is read. With no sort, the order is `_id`. With a limit, a skip or a cursor, it is the last row of that window. Rails had `last` already.
@@ -900,7 +902,8 @@ First release.
 - Release tooling: static binaries for Linux and macOS, multi-arch image at `ghcr.io/thadeu/ndb`.
 - Docs in `docs/dev/`, a docs site, and deploy examples (single VM, cross-VM with WireGuard).
 
-[Unreleased]: https://github.com/thadeu/ndb/compare/v1.33.0...HEAD
+[Unreleased]: https://github.com/thadeu/ndb/compare/v1.34.0...HEAD
+[1.34.0]: https://github.com/thadeu/ndb/compare/v1.33.0...v1.34.0
 [1.33.0]: https://github.com/thadeu/ndb/compare/v1.32.0...v1.33.0
 [1.32.0]: https://github.com/thadeu/ndb/compare/v1.31.1...v1.32.0
 [1.31.1]: https://github.com/thadeu/ndb/compare/v1.31.0...v1.31.1
