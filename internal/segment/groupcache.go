@@ -5,19 +5,22 @@ import (
 	"sync"
 )
 
-// GroupCacheBytes is the most the decoded _raw row groups of every segment
-// may hold together. A read decodes the whole row group of a row (1024
-// rows), so queries that read rows of different groups at once each keep
-// theirs instead of decoding them again and again: with one group per
-// segment, 4 sorted searches at once took 5 times their time in a row.
+// GroupCacheBytes is the most the decoded _raw pages of every segment may
+// hold together. A read decodes the whole page of a row, so queries that
+// read rows of different pages at once each keep theirs instead of decoding
+// them again and again: with one group per segment, 4 sorted searches at
+// once took 5 times their time in a row.
 var GroupCacheBytes int64 = 32 << 20
 
 // groups is the cache of the daemon, least recently used out first.
 var groups = &groupCache{items: map[groupKey]*lru.Element{}, order: lru.New()}
 
+// groupKey is one decoded page: the group, and the first row of the page
+// in the group (0 for a group of one page).
 type groupKey struct {
-	r *parquetReader
-	g int
+	r     *parquetReader
+	g     int
+	first int
 }
 
 type groupEntry struct {
@@ -69,13 +72,13 @@ func (c *groupCache) put(k groupKey, raws [][]byte) {
 	}
 }
 
-// drop removes the groups of a closed reader.
+// drop removes the pages of a closed reader.
 func (c *groupCache) drop(r *parquetReader) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	for g := range r.starts {
-		if el, ok := c.items[groupKey{r, g}]; ok {
+	for k, el := range c.items {
+		if k.r == r {
 			c.remove(el)
 		}
 	}
