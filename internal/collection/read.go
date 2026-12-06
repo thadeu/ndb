@@ -72,6 +72,10 @@ type Explain struct {
 	RowsMatched      int    `json:"rows_matched"`
 	RawFetched       int    `json:"raw_fetched"`
 	CacheHits        int    `json:"cache_hits"`
+
+	// Ordered is the key file a sorted page read in order (ordered.go):
+	// _id, an index, or none.
+	Ordered string `json:"ordered,omitempty"`
 }
 
 func (e *Explain) add(o Explain) {
@@ -650,6 +654,11 @@ func (c *Collection) Query(ctx context.Context, q *query.Query) (Page, error) {
 
 	if q.Explain {
 		ex.Plan, ex.RowsMatched = src.plan, total
+
+		if src.order != nil {
+			ex.Ordered = src.order.name()
+		}
+
 		page.Explain = &ex
 	}
 
@@ -770,6 +779,14 @@ func (c *Collection) source(q *query.Query) source {
 	if path, ok := strings.CutPrefix(src.plan, "index:"); ok && q.Exact(path) {
 		for i := range src.segs {
 			src.segs[i].exact = true
+		}
+	}
+
+	if o := c.orderFor(q); o != nil {
+		src.order = o
+
+		for i := range src.segs {
+			src.segs[i].order = orderKeys(src.segs[i].r, o)
 		}
 	}
 

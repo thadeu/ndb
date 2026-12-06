@@ -103,7 +103,7 @@ The answer is the rows: a JSON array, or NDJSON with `Accept: application/x-ndjs
 | `X-Ndb-Examined` | candidate rows whose `query` was evaluated. |
 | `X-Ndb-Total` | only with `count: true`. |
 | `X-Ndb-Took-Ms` | time spent by the daemon. |
-| `X-Ndb-Explain` | only with `explain: true`. JSON with `segments_read`, `segments_skipped`, `row_groups_read`, `row_groups_skipped`, `rows_read`, `rows_matched`, `raw_fetched`, `cache_hits`. |
+| `X-Ndb-Explain` | only with `explain: true`. JSON with `segments_read`, `segments_skipped`, `row_groups_read`, `row_groups_skipped`, `rows_read`, `rows_matched`, `raw_fetched`, `cache_hits`, and `ordered` (the index a sorted page read in order, if one did). |
 
 ## Lookup
 
@@ -252,7 +252,7 @@ A **compound index** has 2 to 4 fields, written with commas: `"account_id,create
 
 - A condition on a field that the index does not hold is tested on each document the index gives, so the answer is always the same as with no index.
 - An array field gives one entry per element, as in an index of one field. A range of two sides on an array field matches when one element passes each side (`[1, 3]` matches `> 1` and `<= 2`), with or without an index.
-- The index does not order the rows: a `sort` still reads the documents that the filter keeps. So put in the index the fields that cut the most.
+- **Sorted pages read in index order.** A search with a `limit` (skip + limit up to 5000) whose first `sort` field is `_id`, a field with an index, or the field right after the equality fields of a compound index, reads each segment in the order of that index and stops at the end of the page. `tenant_id = x, sort issued_at -1, limit 50` with `"tenant_id,issued_at"` reads about 50 documents per segment, not every document of the tenant; each page of an `after` cursor costs the same. `explain` shows the index in `ordered`. When most rows that the index gives fail the other conditions, the segment goes back to a scan. Other sorts read the documents that the filter keeps, so put in the index the fields that cut the most, then the sort field.
 - A compound **unique** key (`"unique": ["account_id,email"]`) allows one live document per tuple of values: an email is unique inside an account. A document where one of the fields is missing or `null` is not checked.
 
 On 300 000 documents of 300 accounts, `account_id = x and amount >= 100 and amount < 200` reads 1003 documents in 36 ms with an index of `account_id`, and 5 documents in 1 ms with `"account_id,amount"`.

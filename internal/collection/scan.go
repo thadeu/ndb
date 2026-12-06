@@ -31,6 +31,9 @@ type source struct {
 
 	// held are the segments this query keeps open; release drops them.
 	held []*segRef
+
+	// order is the ordered read of a sorted page (ordered.go), or nil.
+	order *orderPlan
 }
 
 func (s source) release() {
@@ -49,6 +52,9 @@ type segSnap struct {
 	// exact: live holds the matches themselves (the hits of an index for
 	// the only condition), so a count needs no read of the group.
 	exact bool
+
+	// order is the key file of the ordered read in this segment, or nil.
+	order *segment.Keys
 }
 
 // part is the result of one unit: its top-k rows, the matches, and the counters.
@@ -106,13 +112,18 @@ func (c *Collection) execute(ctx context.Context, q *query.Query, src source, cu
 	// A count counts most row groups from their bits once its top-k holds
 	// the first rows; parts of one segment would each read a group for
 	// their own top-k first, so a count keeps one unit per segment.
-	if !q.Count {
+	// An ordered read walks the key file of a whole segment.
+	if !q.Count && src.order == nil {
 		segs = splitSegs(segs, c.scanWorkers)
 	}
 
 	parts, err := runPool(ctx, c.scanWorkers, 1+len(segs), func(i int) (part, error) {
 		if i == 0 {
 			return c.evalCands(ctx, q, src, cur, hasCur)
+		}
+
+		if src.order != nil {
+			return c.orderedSegment(ctx, q, segs[i-1], src.order, cur, hasCur)
 		}
 
 		return c.scanSegment(ctx, q, segs[i-1], cur, hasCur)

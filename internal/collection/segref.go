@@ -33,6 +33,10 @@ type segRef struct {
 	multiMu sync.Mutex
 	multi   map[string]bitset
 
+	// nokey is, per index field, the rows with no key in its file (the
+	// field is missing): read on first use (noKeyRows), under multiMu.
+	nokey map[string]bitset
+
 	// live has the rows that are the current version of their document, and
 	// nlive counts them. gen counts the changes to live, and saved is the gen
 	// that meta.bolt holds. All four are guarded by Collection.mu.
