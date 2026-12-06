@@ -46,6 +46,7 @@ The daemon opens its socket before recovery ends and answers every request with 
 
 - Backoff: start 50 ms, factor 2, cap 1 s, with jitter. Total deadline 10 s.
 - When the deadline passes, the last error surfaces unchanged (`ErrNotReady` / `NotReady` / `NdbError` with code `not_ready`, or the connect error).
+- `503 overloaded` (`ErrOverloaded` / `Overloaded` / code `overloaded`) is not repeated: the server is busy, and a retry adds load. Nothing ran; the app waits for `Retry-After` seconds, or shows the error.
 - Set the deadline with `WithReadyTimeout(d)` (Go), `ready_timeout:` in `Ndb::Client.new`, `config.ready_timeout` or `ready_timeout` in `config/ndb.yml` (Ruby, seconds), `{ readyTimeout }` in `connect()` (TypeScript, ms). `0` turns the retry off.
 - Writes are safe: a write is retried only when it certainly was not processed (a failed connect, or a 503 `not_ready` answer). A write whose connection dropped after the request was sent is never retried.
 - Reads (`find`, `count`, `aggregate`, `get`, `stats`, and `GET`) are idempotent, so they are also retried when the connection drops before an answer.

@@ -131,7 +131,7 @@ func statusOf(code string) int {
 		return http.StatusUnprocessableEntity
 	case "canceled":
 		return StatusClientClosed
-	case "not_ready", "closed", "stopping", "owner_unavailable":
+	case "not_ready", "closed", "stopping", "owner_unavailable", "overloaded":
 		return http.StatusServiceUnavailable
 	case "internal":
 		return http.StatusInternalServerError

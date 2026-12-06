@@ -28,6 +28,8 @@ ndb backup [-config f] [-data-dir d] [-url unix://sock] <dest> [-gzip]
 | `-allowed-host` | overrides `allowed_hosts`. Give it once for each name. |
 | `-max-conns` | overrides `max_conns`. |
 | `-max-watches` | overrides `max_watches`. |
+| `-max-reads` | overrides `max_reads`. |
+| `-max-writes` | overrides `max_writes`. |
 | `-log-level` | overrides `NDB_LOG_LEVEL` and `log_level`: `debug`, `info`, `warn`, `error` or `quiet`. See [Logs](#logs). |
 | `-log-format` | overrides `NDB_LOG_FORMAT` and `log_format`: `text` or `json`. |
 | `-version` | print the version and exit. |
@@ -101,6 +103,9 @@ An unknown key is an error at start (the file is read in strict mode). Sizes are
 | `auth_lockout` | how long a locked-out IP gets `429 too_many_requests`. Default `5m`. |
 | `max_conns` | the most open TCP connections. Over it, a new connection waits. `0` = no limit (default). |
 | `max_watches` | the most open `_watch` streams. Over it: `429 too_many_requests`. `0` = no limit (default). |
+| `max_reads` | the queries (find, count, aggregate) that run at once. More wait in a queue. `0` = 4 per CPU (default). See [Security](security.md#denial-of-service-limits). |
+| `max_writes` | the writes (insert, bulk, update, delete, tx) that run at once. More wait in a queue. `0` = 16 per CPU (default). |
+| `queue_wait` | how long a request waits for a slot of `max_reads` or `max_writes`. Then it gets `503 overloaded` with `Retry-After`, and nothing runs. Default `10s`. |
 | `replica_of` | makes databases of this daemon [copies](replication.md) of the databases of owners: a comma list of `tcp://:<token>@host:port[/<db>][?as=<db>]`. `NDB_REPLICA_OF` overrides it. Default: none, the daemon owns every database. |
 | `backup_tcp` | `true` lets `POST /_backup` answer over TCP too, when the daemon has a token. For a host that reaches the daemon only by the network (a managed host). `NDB_BACKUP_TCP=1` sets it. Default `false`: the unix socket only. Give the key in `NDB_ENCRYPTION_KEY`, so the file does not hold it. |
 

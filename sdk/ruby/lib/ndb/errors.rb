@@ -22,6 +22,10 @@ module Ndb
   # The daemon is up but still recovering (HTTP 503). Nothing was done.
   class NotReady < Error; end
 
+  # Every slot of max_reads or max_writes stayed busy for queue_wait (HTTP
+  # 503). Nothing was done. Wait for the Retry-After seconds.
+  class Overloaded < Error; end
+
   class Unauthorized < Error; end
   class NotFound < Error; end
 
@@ -156,6 +160,7 @@ module Ndb
   CODE_TO_ERROR = {
     "unauthorized" => Unauthorized,
     "not_ready" => NotReady,
+    "overloaded" => Overloaded,
     "not_found" => NotFound,
     "unknown_collection" => UnknownCollection,
     "unique_violation" => UniqueViolation,

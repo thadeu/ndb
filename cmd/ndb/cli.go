@@ -197,6 +197,8 @@ Daemon flags (ndb serve):
   -allowed-host H   Host name a TCP request with no token may use (repeat it)
   -max-conns N      most open TCP connections (default 0 = no limit)
   -max-watches N    most open _watch streams (default 0 = no limit)
+  -max-reads N      queries that run at once (default 0 = 4 per CPU)
+  -max-writes N     writes that run at once (default 0 = 16 per CPU)
   -log-level LEVEL  debug, info, warn, error or quiet (default NDB_LOG_LEVEL,
                     then log_level of ndb.yml, then info); PUT /_log changes it
   -log-format FMT   text or json (default NDB_LOG_FORMAT, then log_format, then text)

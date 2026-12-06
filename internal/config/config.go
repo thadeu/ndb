@@ -157,6 +157,14 @@ type Config struct {
 	MaxConns   int `yaml:"max_conns"`
 	MaxWatches int `yaml:"max_watches"`
 
+	// MaxReads and MaxWrites are the queries and the writes that run at
+	// once (0 = 4 and 16 per CPU, the default). A request waits up to
+	// QueueWait (default 10s) for a slot, then gets 503 overloaded.
+	MaxReads      int           `yaml:"max_reads"`
+	MaxWrites     int           `yaml:"max_writes"`
+	QueueWaitText string        `yaml:"queue_wait"`
+	QueueWait     time.Duration `yaml:"-"`
+
 	// BackupTCP lets POST /_backup answer over TCP when the daemon has a
 	// token (default false: the unix socket only). NDB_BACKUP_TCP=1 sets it.
 	BackupTCP bool `yaml:"backup_tcp"`
@@ -167,6 +175,7 @@ const (
 	DefaultAuthFailures = 10
 	DefaultAuthWindow   = "1m"
 	DefaultAuthLockout  = "5m"
+	DefaultQueueWait    = "10s"
 )
 
 // Token is one bearer token of ndb.yml: a name, the file that holds the
@@ -224,6 +233,8 @@ func defaults() Config {
 		AuthLockoutText: DefaultAuthLockout,
 		AuthWindow:      time.Minute,
 		AuthLockout:     5 * time.Minute,
+		QueueWaitText:   DefaultQueueWait,
+		QueueWait:       10 * time.Second,
 	}
 
 	if home, ok := userHomeFunc(); ok {
@@ -443,6 +454,14 @@ func (c *Config) checkSecurity() error {
 
 	if c.MaxWatches < 0 {
 		return fmt.Errorf("%w: max_watches: %d is under 0", ErrInvalid, c.MaxWatches)
+	}
+
+	if c.MaxReads < 0 || c.MaxWrites < 0 {
+		return fmt.Errorf("%w: max_reads and max_writes must be 0 (per CPU) or more", ErrInvalid)
+	}
+
+	if c.QueueWait, err = catalog.ParseDuration(c.QueueWaitText); err != nil || c.QueueWait <= 0 {
+		return fmt.Errorf("%w: queue_wait: %q is not a duration over 0", ErrInvalid, c.QueueWaitText)
 	}
 
 	return nil

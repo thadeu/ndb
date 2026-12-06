@@ -45,6 +45,7 @@ var (
 	ErrLineTooLarge      = &Error{Code: "line_too_large"}
 	ErrUnauthorized      = &Error{Code: "unauthorized"}
 	ErrNotReady          = &Error{Code: "not_ready"}
+	ErrOverloaded        = &Error{Code: "overloaded"}
 	ErrClosed            = &Error{Code: "closed"}
 	ErrWatchLagged       = &Error{Code: "watch_lagged"}
 	ErrInvalidPosition   = &Error{Code: "invalid_position"}

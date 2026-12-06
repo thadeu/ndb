@@ -211,6 +211,7 @@ ndb has limits, so that one request cannot stop the daemon:
 - **Client cancel:** when the client leaves, ndb stops its query.
 - **`max_conns`** limits the open TCP connections (default `0`, no limit). Over it, a new connection waits until another one closes. The SDK pools limit the connections of one app (Go `WithMaxConns`, Ruby `pool_size:`); `max_conns` limits the whole daemon. An idle keep-alive connection uses a slot for up to 60 s.
 - **`max_watches`** limits the open `_watch` streams (default `0`, no limit). Over it, a new `_watch` is `429 too_many_requests` before the stream starts. `/_metrics` shows the open streams in `ndb_watch_streams`.
+- **`max_reads` and `max_writes`** limit the queries (find, count, aggregate) and the writes that run at once (default 4 and 16 per CPU). A request over it waits in a queue. After `queue_wait` (default `10s`) it gets `503 overloaded` with `Retry-After`, and nothing runs. A client that leaves while it waits costs nothing. So a burst of clients on a small server gets fast answers or a clear "retry", not minutes of waits for all. A get by `_id`, the admin routes and `_watch` take no slot. `/_metrics` shows the lanes in `ndb_work_*`.
 - **Slow headers:** a client has 10 s to send the request headers.
 
 ## Operator injection in apps
