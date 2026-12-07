@@ -102,7 +102,9 @@ class StreamsAsyncTest < Minitest::Test
 
     runner = Async.start(block: 0.2, claim_every: 0.2, consumer: "async")
 
-    wait_until { runner.workers.size == 1 }
+    # The group is made at "$" by the first thread: the kill comes after
+    # it, or the group of the new thread starts after the entry.
+    wait_until { runner.started? }
 
     thread = Thread.list.find { |t| t.name == "ndb-streams-async:0" }
     thread.kill

@@ -254,7 +254,7 @@ module Ndb
 
             Streams.logger.error("ndb streams: a thread of #{worker.group.stream.name}/#{worker.group.name} ended (#{reason}); it starts again")
 
-            @threads[index] = spawn_thread(worker)
+            @threads[index] = spawn_thread(worker, wait: @block)
           end
 
           sleep SUPERVISE_EVERY
@@ -278,12 +278,24 @@ module Ndb
         true
       end
 
-      def spawn_thread(worker)
+      # A thread that starts again first waits for the read of the thread
+      # that ended: it can still block on ndb for up to block seconds, and
+      # an entry that it takes goes to the pending list of this consumer.
+      # The new thread reads that list when it starts, after the wait.
+      def spawn_thread(worker, wait: 0)
         Thread.new do
           Thread.current.name = "ndb-streams-#{worker.consumer}"
 
-          loop_worker(worker)
+          wait_unless_stopped(worker, wait)
+
+          loop_worker(worker) unless worker.stopped?
         end
+      end
+
+      def wait_unless_stopped(worker, seconds)
+        deadline = now + seconds
+
+        sleep [deadline - now, 0.05].min until worker.stopped? || now >= deadline
       end
 
       def worker(klass, index)

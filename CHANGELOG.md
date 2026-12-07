@@ -34,6 +34,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - **The CPUs of a container.** The scan workers of a read counted the cores of the host (`runtime.NumCPU`), and `max_reads`, `max_writes`, `max_scans` and the foreground counted `GOMAXPROCS`, which Go keeps at 2 or more in a container of 1 CPU. So a read on 1 CPU of a 10-core host ran 10 parts at once with 10 group tables, and a scan did not give the CPU to the only foreground request. Now they count the CPU quota of the container. With the merge of the group tables below, on 2 million notes, 1 CPU, 3 users running reports and 2 at a screen: the short queries went from p50 74 ms and p95 3.1 s to 22 ms and 0.8 s, and from 3 to 10.5 a second.
 - **A sort by `_id` over a pattern or a partitioned collection pages every row.** The read in `_id` order seeked by the tie-break of the cursor, not by its key: a partition named before the one of the last row skipped all its rows left. On 2 million notes in 13 monthly partitions, paging by `_id` read 51 thousand.
+- **Rails: a consumer thread that starts again first waits `block` seconds.** A thread that ended (a `Thread#kill`, an exception) can leave its blocking read on ndb for up to `block` seconds, and an entry that read takes goes to the pending list of the same consumer. The new thread now waits for that read before it reads its pending list, so it runs the entry and does not leave it to `claim_idle`.
 
 ## [1.35.0] - 2026-12-07
 
