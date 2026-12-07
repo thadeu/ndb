@@ -466,11 +466,13 @@ module Ndb
       limit(1).pluck(*fields).first
     end
 
-    def count
+    # The number of records. up_to: N counts up to N, so a screen can show
+    # "10 000+" without counting every match: N means N or more.
+    def count(up_to: nil)
       return calculate(:count) unless values[:group].empty? && values[:unwind].nil?
       return ids.size if narrowed?
 
-      fetch(to_query.slice("query").merge("count" => true, "limit" => 1, "fields" => [klass.primary_key])).total
+      fetch(to_query.slice("query").merge("count" => up_to || true, "limit" => 1, "fields" => [klass.primary_key])).total
     end
 
     # Pagination

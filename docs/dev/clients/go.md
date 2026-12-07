@@ -274,6 +274,10 @@ page, err := calls.Search(ctx, []byte(`{"query":{"status":"answered"},"sort":{"t
 page.Rows   // []Call
 page.Next   // cursor for {"after": ...}; "" on the last page
 page.Total  // with "count": true
+
+// "count": 10000 counts up to 10 000: a screen shows "10 000+" without counting every match
+page, err = calls.Search(ctx, []byte(`{"query":{"status":"answered"},"limit":50,"count":10000}`))
+page.TotalRelation // "gte": Total is 10000 and the matches are at least that; "eq": Total is exact
 ```
 
 Rows decode like any other query. The daemon validates the JSON (`invalid_query`), but it takes any field: for a public form, keep an allowlist of fields and operators, cap `limit`, and ask for an indexed field or a time window, as you would before sending a form to Elasticsearch `_search`.
@@ -586,7 +590,7 @@ last, err := orders.RevRange(ctx, "+", "-", 10)  // XREVRANGE, newest first
 - An ID with only the ms is `<ms>-0` as a start and `<ms>-<max seq>` as an end, as in Redis. So `"(5"` as a start leaves out `5-0` only, and `"(6"` as an end leaves out the last ID of ms 6 only.
 - A bad ID (not `<ms>` or `<ms>-<seq>` in digits, `-`, `+` or `"(id"`) returns `ErrInvalidStreamID`. The SDK checks it before it sends the request.
 - `RevRange` takes `end` first, then `start`, as `XREVRANGE` does.
-- `count` 0 uses the default limit of `_search`.
+- `count` 0 gives every entry, as XRANGE with no COUNT (in pages of 1000).
 
 ### Tail
 

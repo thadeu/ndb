@@ -235,7 +235,8 @@ export interface SearchBody {
   limit?: number
   skip?: number
   after?: string
-  count?: boolean
+  // true counts every match; a number N counts up to N (see totalRelation).
+  count?: boolean | number
 }
 
 // One page of a search. next is '' on the last page; total is set with count.
@@ -243,6 +244,9 @@ export interface SearchResult<R> {
   rows: R[]
   next: string
   total: number
+  // 'eq' when total is exact, 'gte' when count: N stopped over N (total is
+  // then N); undefined with no count.
+  totalRelation?: 'eq' | 'gte'
 }
 
 export interface AggregateResult<R = Record<string, unknown>> {

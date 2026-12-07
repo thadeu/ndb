@@ -211,6 +211,10 @@ const page = await calls.search({ query: { status: 'answered' }, sort: { ts: -1 
 page.rows   // Row[], decoded like query()
 page.next   // cursor for { after }; '' on the last page
 page.total  // with count: true
+
+// count: 10000 counts up to 10 000: a screen shows "10 000+" without counting every match
+const capped = await calls.search({ query: { status: 'answered' }, limit: 50, count: 10000 })
+capped.totalRelation // 'gte': total is 10000 and the matches are at least that; 'eq': exact
 ```
 
 Rows decode like any other query. The daemon validates the JSON (`invalid_query`), but it takes any field: for a public form, keep an allowlist of fields and operators, cap `limit`, and ask for an indexed field or a time window, as you would before sending a form to Elasticsearch `_search`.

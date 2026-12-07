@@ -423,9 +423,10 @@ module Ndb
     end
 
     # One page: rows, next cursor, total (with count: true via #page(count: true)).
+    # count: N counts up to N: over it, total is N and total_relation "gte".
     def page(count: false)
       body = body_hash
-      body["count"] = true if count
+      body["count"] = count if count
 
       @collection.search(body)
     end

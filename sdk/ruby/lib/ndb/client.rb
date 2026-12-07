@@ -8,7 +8,9 @@ module Ndb
   # One page of a search or an aggregate: the rows, the cursor of the next
   # page (nil on the last one), the plan, how many rows were examined, and
   # the total (with count: true).
-  Page = Data.define(:rows, :next, :plan, :examined, :total)
+  # total_relation is "eq" when total is exact, "gte" when a count up to a
+  # number (count: 10_000) stopped over it; nil with no count.
+  Page = Data.define(:rows, :next, :plan, :examined, :total, :total_relation)
 
   # The HTTP API of the daemon, one method per route. It builds JSON and
   # reads the answers; it has no query semantics. Ndb::Collection is the
@@ -522,7 +524,8 @@ module Ndb
         headers["x-ndb-next"],
         headers["x-ndb-plan"],
         headers["x-ndb-examined"]&.to_i,
-        headers["x-ndb-total"]&.to_i
+        headers["x-ndb-total"]&.to_i,
+        headers["x-ndb-total-relation"]
       )
     end
 

@@ -425,9 +425,16 @@ func (c *Collection) scanSegment(ctx context.Context, q *query.Query, s segSnap,
 	// row of the segment enters it, so a page that does not count its
 	// matches stops reading. In a segment ordered by cluster_by, a group
 	// whose lowest seq comes after the page is skipped instead (past).
-	pageOnly := len(q.Sort) == 0 && !q.Count && q.Per == nil
+	// A capped count ("count": N) stops like a page with no count once the
+	// count of every unit of the read is over N.
+	pageOnly := len(q.Sort) == 0 && (!q.Count || q.CountUpTo > 0) && q.Per == nil
 	whole := !q.HasWhere() || s.exact
 	timeOnly := !whole && q.TimeOnly()
+
+	shared := capOf(ctx)
+	published := 0
+
+	defer func() { shared.add(sc.p.total - published) }()
 
 	for k, g := range s.groups {
 		gi := s.first + k
@@ -435,6 +442,10 @@ func (c *Collection) scanSegment(ctx context.Context, q *query.Query, s segSnap,
 		if err := ctx.Err(); err != nil {
 			return part{}, err
 		}
+
+		shared.add(sc.p.total - published)
+		published = sc.p.total
+		counted := !q.Count || shared.over()
 
 		if liveIn(s.live, g) == 0 || pruned(s.r, gi, conds) || timePruned(q, s.r, gi, conds) {
 			sc.p.ex.RowGroupsSkipped++
@@ -454,11 +465,11 @@ func (c *Collection) scanSegment(ctx context.Context, q *query.Query, s segSnap,
 			continue
 		}
 
-		if pageOnly && beyond && inOrder {
+		if pageOnly && beyond && counted && inOrder {
 			break
 		}
 
-		if pageOnly && beyond {
+		if pageOnly && beyond && counted {
 			sc.p.ex.RowGroupsSkipped++
 
 			continue

@@ -52,6 +52,8 @@ func FindMany(ctx context.Context, pattern string, cols []Named, body []byte) (P
 		return Page{}, query.NewError("invalid_query", "snapshot is not supported on a collection pattern")
 	}
 
+	ctx = withCountCap(ctx, q)
+
 	var (
 		after   query.Pos
 		afterIn string
@@ -105,7 +107,7 @@ func FindMany(ctx context.Context, pattern string, cols []Named, body []byte) (P
 	switch {
 	case order != nil:
 		parts, read, err = readInTimeOrder(q, order, spans, readOne, &ex)
-	case len(q.Sort) == 0 && !q.Count && q.Per == nil && q.Limit > 0:
+	case len(q.Sort) == 0 && (!q.Count || q.CountUpTo > 0) && q.Per == nil && q.Limit > 0:
 		parts, read, err = readInNameOrder(q, read, readOne, &ex)
 	default:
 		parts, err = runPool(ctx, readWorkers(), len(read), func(k int) (part, error) { return readOne(read[k]) })
@@ -402,7 +404,7 @@ func pageAcross(q *query.Query, pattern string, rows []patternRow, total int, ex
 	}
 
 	if q.Count {
-		page.Total = &total
+		page.setTotal(q, total)
 	}
 
 	if more {
@@ -535,10 +537,11 @@ func timeExcluded(q *query.Query, n Named, s colSpan) bool {
 // timeOrder is the collections of read in the order of a sort by their time
 // field (ascending: by earliest instant; descending: by latest), without
 // the ones the cursor already passed, or nil when the read cannot go in
-// that order: a count, a per, no limit, a sort on another field, or a
-// collection with no span.
+// that order: a count of every match, a per, no limit, a sort on another
+// field, or a collection with no span. A capped count goes in that order
+// and stops once it is over its number.
 func timeOrder(q *query.Query, cols []Named, read []int, spans []colSpan, after query.Pos, hasAfter bool) []int {
-	if spans == nil || len(q.Sort) == 0 || q.Count || q.Per != nil || q.Limit <= 0 {
+	if spans == nil || len(q.Sort) == 0 || q.Count && q.CountUpTo == 0 || q.Per != nil || q.Limit <= 0 {
 		return nil
 	}
 
@@ -585,8 +588,9 @@ func timeOrder(q *query.Query, cols []Named, read []int, spans []colSpan, after 
 // off. It gives the parts and the collections read.
 // readInNameOrder reads a page with no sort: its order is the collection
 // name, then insertion, so the collections are read one after the other,
-// in name order, until the page is full. A scan with no index then stops
-// in the first collections that hold matches, not in each one.
+// in name order, until the page is full (and a capped count is over its
+// number). A scan with no index then stops in the first collections that
+// hold matches, not in each one.
 func readInNameOrder(q *query.Query, read []int, readOne func(int) (part, error), ex *Explain) ([]part, []int, error) {
 	need := q.Skip + q.Limit + 1
 
@@ -594,10 +598,11 @@ func readInNameOrder(q *query.Query, read []int, readOne func(int) (part, error)
 		parts []part
 		done  []int
 		rows  int
+		total int
 	)
 
 	for k, i := range read {
-		if rows >= need {
+		if rows >= need && (!q.Count || q.CountOver(total)) {
 			ex.CollectionsSkipped += len(read) - k
 
 			break
@@ -610,6 +615,7 @@ func readInNameOrder(q *query.Query, read []int, readOne func(int) (part, error)
 
 		parts, done = append(parts, p), append(done, i)
 		rows += len(p.rows)
+		total += p.total
 	}
 
 	return parts, done, nil
@@ -623,12 +629,13 @@ func readInTimeOrder(q *query.Query, order []int, spans []colSpan, readOne func(
 		parts []part
 		read  []int
 		times []int64
+		total int
 	)
 
 	canStop := true
 
 	for k, i := range order {
-		if canStop && len(times) >= need {
+		if canStop && len(times) >= need && (!q.Count || q.CountOver(total)) {
 			slices.Sort(times)
 
 			last := times[need-1]
@@ -650,6 +657,7 @@ func readInTimeOrder(q *query.Query, order []int, spans []colSpan, readOne func(
 		}
 
 		parts, read = append(parts, p), append(read, i)
+		total += p.total
 
 		for _, r := range p.rows {
 			if len(r.Keys) == 0 || r.Keys[0].Kind != query.Time {

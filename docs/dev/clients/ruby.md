@@ -220,6 +220,9 @@ calls.query(status: "answered").all          # with no limit: every row, page by
 
 page = calls.query(status: "answered").limit(50).page(count: true)
 page.rows; page.next; page.total; page.plan; page.examined
+
+page = calls.query(status: "answered").limit(50).page(count: 10_000) # counts up to 10 000: a screen shows "10 000+" without counting every match
+page.total_relation  # "gte": total is 10000 and the matches are at least that; "eq": exact
 ```
 
 `last` is the end of the order of the first row: the sort is turned around and one row is read. With no sort, the order is `_id` (a UUIDv7 `_id` is time ordered). With a limit, a skip or a cursor, it is the last row of that window (the window is read whole).

@@ -87,7 +87,7 @@ All keys are optional. An unknown key is `invalid_query`.
 | `sort` | object `field: 1` or `-1`. The key order is the sort order. The document id is always the last sort key, in the direction of the last key of `sort`. With no `sort`, the order is insertion order. |
 | `limit`, `skip` | integers. `limit` is 1 to `max_limit` (default 10 000), and 100 when absent; `skip` + `limit` is at most `max_limit`. Go further with `after`. See [Page size](#page-size). |
 | `after` | cursor from the previous page. See [Pagination](#pagination). |
-| `count` | add the total number of matches in header `X-Ndb-Total`. `POST /{coll}/_count` answers only the number. |
+| `count` | add the total number of matches in header `X-Ndb-Total`. `POST /{coll}/_count` answers only the number. A number N counts up to N: see [Counting up to a number](#counting-up-to-a-number). |
 | `versions` | add `_v`, the document version, to each row. Use it as a guard in an [update](#update-by-query). |
 | `snapshot` | keep the first snapshot for 60 s, so all pages see the same data. |
 | `explain` | add header `X-Ndb-Explain` with the plan counters. |
@@ -846,5 +846,14 @@ await orders.range() // every entry, as XRANGE with no COUNT
 
 - An aggregate in the SDKs (`aggregate`, `Aggregate`) gives one page of output rows and its `next`: ask for the next page with `after`. Rails `group(...).count` and `sum` follow the cursor and give every group.
 - `all` with no limit on a million rows still puts a million rows in the memory of the app, in 1000 requests. For a large read, use `each` (or `find_each`).
+
+### Counting up to a number
+
+A count of every match reads every match: a page with no count stops at its last row, but `"count": true` reads on to the end. A screen that shows "10 000+ results" needs less: `"count": 10000` counts up to 10 000, as `track_total_hits` of OpenSearch.
+
+- The read stops once the page is full and the count is over the number: `X-Ndb-Total: 10000` and `X-Ndb-Total-Relation: gte` (at least 10 000). Under the number the total is exact: `eq`.
+- It saves reads where a page with no count stops early: a page with no `sort` (in a segment, and over the collections of a pattern or a partitioned collection, in name order), and a page sorted by the `time` field over partitions (newest first). A page with another `sort` reads every match for its order, so the count costs nothing more there, and the number only caps the total.
+- An aggregate counts its output rows for free (the groups are all in memory), so its `count` is `true` only.
+- SDKs: Ruby `page(count: 10_000)` and `total_relation`, Rails `count(up_to: 10_000)`, TypeScript `search({ count: 10000 })` and `totalRelation`, Go `Search` with `"count": 10000` and `TotalRelation`.
 
 Error codes are listed in [Errors](http/errors.md).

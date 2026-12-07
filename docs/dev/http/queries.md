@@ -16,7 +16,7 @@ Finds documents. No `query` matches every document.
 | `limit` | int | 100 | rows of one page: 1 to `max_limit` (default 10 000) |
 | `skip` | int | 0 | rows to skip (offset pages); `skip` + `limit` is at most `max_limit` |
 | `after` | string | none | the `X-Ndb-Next` of the previous page (cursor pages) |
-| `count` | bool | `false` | add `X-Ndb-Total`, the number of matches |
+| `count` | bool or int | `false` | add `X-Ndb-Total`, the number of matches. A number N counts up to N (as `track_total_hits` of OpenSearch): the read stops once the page is full and the count is over N, and the answer is `X-Ndb-Total: N` with `X-Ndb-Total-Relation: gte`. `X-Ndb-Total-Relation` is `eq` when the total is exact. |
 | `versions` | bool | `false` | add `_v` to each row |
 | `snapshot` | bool | `false` | keep the first snapshot for 60 s so all pages see the same data |
 | `explain` | bool | `false` | add `X-Ndb-Explain`, the plan counters |

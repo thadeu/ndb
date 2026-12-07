@@ -400,7 +400,10 @@ LogArchive.where(lvl: "error").count
 
 ```ruby
 Call.where(status: "paid").count
+Call.where(status: "paid").count(up_to: 10_000) # counts up to 10 000: a screen shows "10 000+" without counting every match; 10000 means 10 000 or more
 ```
+
+`Call.search("count" => 10_000, ...)` gives `total_relation` too: `"gte"` when the count stopped at the number, `"eq"` when it is exact.
 
 ### Cursor pagination
 

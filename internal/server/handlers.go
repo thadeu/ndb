@@ -746,6 +746,7 @@ func writePage(w http.ResponseWriter, r *http.Request, page collection.Page) {
 
 	if page.Total != nil {
 		h.Set("X-Ndb-Total", strconv.Itoa(*page.Total))
+		h.Set("X-Ndb-Total-Relation", totalRelation(page.TotalGTE))
 	}
 
 	if page.Explain != nil {

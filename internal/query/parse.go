@@ -31,12 +31,17 @@ type SortKey struct {
 }
 
 type Query struct {
-	Fields   []string
-	Sort     []SortKey
-	Limit    int
-	Skip     int
-	After    string
-	Count    bool
+	Fields []string
+	Sort   []SortKey
+	Limit  int
+	Skip   int
+	After  string
+	Count  bool
+
+	// CountUpTo is the number of "count": N: the count stops over it, and
+	// the total is then "at least N". 0 counts every match (count: true).
+	CountUpTo int
+
 	Snapshot bool
 	Explain  bool
 
@@ -148,7 +153,13 @@ func (q *Query) parseScalars(top map[string]json.RawMessage) error {
 		}
 	}
 
-	for key, dst := range map[string]*bool{"count": &q.Count, "snapshot": &q.Snapshot, "explain": &q.Explain, "versions": &q.Versions} {
+	if raw, ok := top["count"]; ok {
+		if err := q.parseCount(raw); err != nil {
+			return err
+		}
+	}
+
+	for key, dst := range map[string]*bool{"snapshot": &q.Snapshot, "explain": &q.Explain, "versions": &q.Versions} {
 		if raw, ok := top[key]; ok && json.Unmarshal(raw, dst) != nil {
 			return invalid("%s must be a boolean", key)
 		}
@@ -177,6 +188,30 @@ func (q *Query) parseScalars(top map[string]json.RawMessage) error {
 	}
 
 	return nil
+}
+
+// parseCount reads count: true counts every match, a positive integer N
+// counts up to N (see CountUpTo).
+func (q *Query) parseCount(raw json.RawMessage) error {
+	if json.Unmarshal(raw, &q.Count) == nil {
+		return nil
+	}
+
+	var n int
+
+	if json.Unmarshal(raw, &n) != nil || n < 1 {
+		return invalid("count must be a boolean or a positive integer")
+	}
+
+	q.Count, q.CountUpTo = true, n
+
+	return nil
+}
+
+// CountOver tells if a capped count is over its number: total counts at
+// least CountUpTo + 1 matches.
+func (q *Query) CountOver(total int) bool {
+	return q.CountUpTo > 0 && total > q.CountUpTo
 }
 
 // parsePer reads per. It gives every row of the page, so it does not go

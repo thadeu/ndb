@@ -336,11 +336,16 @@ func (q *Query[T]) rows(ctx context.Context, body findBody) iter.Seq2[T, error] 
 }
 
 // SearchResult is one page of a Search. Next is empty on the last page.
-// Total is set only when the body has "count": true.
+// Total is set only when the body has "count": true, or "count": N.
 type SearchResult[T any] struct {
 	Rows  []T
 	Next  string
 	Total int
+
+	// TotalRelation is "eq" when Total is exact, "gte" when a count up to a
+	// number ("count": 10000) stopped over it: then Total is that number
+	// and the matches are at least that. Empty with no count.
+	TotalRelation string
 }
 
 // Search runs a whole search body built elsewhere, such as from a search
@@ -369,7 +374,7 @@ func (c *Coll[T]) Search(ctx context.Context, body []byte) (*SearchResult[T], er
 
 	defer resp.Body.Close()
 
-	res := &SearchResult[T]{Rows: []T{}, Next: resp.Header.Get("X-Ndb-Next")}
+	res := &SearchResult[T]{Rows: []T{}, Next: resp.Header.Get("X-Ndb-Next"), TotalRelation: resp.Header.Get("X-Ndb-Total-Relation")}
 
 	if total := resp.Header.Get("X-Ndb-Total"); total != "" {
 		if res.Total, err = strconv.Atoi(total); err != nil {

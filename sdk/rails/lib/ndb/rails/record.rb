@@ -28,7 +28,9 @@ module Ndb
     attribute :_id, :string
 
     # The answer of Model.search.
-    SearchResult = Data.define(:records, :next_cursor, :total)
+    # total_relation is "eq" when total is exact, "gte" when "count" => N
+    # stopped over N; nil with no count.
+    SearchResult = Data.define(:records, :next_cursor, :total, :total_relation)
 
     class << self
       QUERY_METHODS = %i[
@@ -118,7 +120,7 @@ module Ndb
 
         page = ndb_find(body.transform_keys(&:to_s))
 
-        SearchResult.new(page.rows.map { |row| instantiate(row) }, page.next, page.total)
+        SearchResult.new(page.rows.map { |row| instantiate(row) }, page.next, page.total, page.total_relation)
       end
 
       # Finds the record with these attributes, or builds an unsaved one.

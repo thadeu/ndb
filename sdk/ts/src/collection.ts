@@ -452,7 +452,14 @@ export class Collection<F extends Fields> {
       rows.push(this.decode(raw as Record<string, unknown>) as Row<F>)
     }
 
-    return { rows, next: res.header('x-ndb-next') ?? '', total: Number(res.header('x-ndb-total') ?? 0) }
+    const relation = res.header('x-ndb-total-relation')
+
+    return {
+      rows,
+      next: res.header('x-ndb-next') ?? '',
+      total: Number(res.header('x-ndb-total') ?? 0),
+      totalRelation: relation === 'eq' || relation === 'gte' ? relation : undefined,
+    }
   }
 
   async aggregate<R = Record<string, unknown>>(

@@ -51,6 +51,10 @@ type Page struct {
 	// Total is set when the query has count: true.
 	Total *int
 
+	// TotalGTE is set when a capped count ("count": N) stopped over N:
+	// Total is N and the matches are at least N.
+	TotalGTE bool
+
 	// Plan is "id", "index:<field>", "scan" or "snapshot"; Examined is the
 	// number of candidate rows whose where was evaluated.
 	Plan     string
@@ -638,7 +642,7 @@ func (c *Collection) Query(ctx context.Context, q *query.Query) (Page, error) {
 
 	defer src.release()
 
-	parts, err := c.execute(ctx, q, src, cur, hasCur)
+	parts, err := c.execute(withCountCap(ctx, q), q, src, cur, hasCur)
 	if err != nil {
 		return Page{}, err
 	}
@@ -660,7 +664,7 @@ func (c *Collection) Query(ctx context.Context, q *query.Query) (Page, error) {
 	page.Plan, page.Examined = src.plan, ex.RowsRead
 
 	if q.Count {
-		page.Total = &total
+		page.setTotal(q, total)
 	}
 
 	if more && q.Snapshot {
@@ -682,6 +686,16 @@ func (c *Collection) Query(ctx context.Context, q *query.Query) (Page, error) {
 	}
 
 	return page, nil
+}
+
+// setTotal is the total of a count: over the number of a capped count,
+// the number, and TotalGTE.
+func (p *Page) setTotal(q *query.Query, total int) {
+	if q.CountOver(total) {
+		total, p.TotalGTE = q.CountUpTo, true
+	}
+
+	p.Total = &total
 }
 
 // lastPos is the position of the last row of the page, whose index in
@@ -728,7 +742,7 @@ func (c *Collection) pageFromSnapshot(q *query.Query, id string, cur query.Pos) 
 	page.Plan = "snapshot"
 
 	if q.Count {
-		page.Total = &s.total
+		page.setTotal(q, s.total)
 	}
 
 	if q.Explain {

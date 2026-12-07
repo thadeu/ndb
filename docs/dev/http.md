@@ -149,7 +149,8 @@ A row is the document. `_v` is added with `"versions": true`, and `_coll` on a r
 | Header | When | Meaning |
 |---|---|---|
 | `X-Ndb-Next` | more rows | the cursor of the next page (`after`). Absent on the last page. |
-| `X-Ndb-Total` | `"count": true` | how many rows match, whatever `limit` is |
+| `X-Ndb-Total` | `"count": true` or a number | how many rows match, whatever `limit` is; with `"count": N`, at most N |
+| `X-Ndb-Total-Relation` | with `X-Ndb-Total` | `eq`: the total is exact; `gte`: a count up to N stopped over it, so the matches are at least N |
 | `X-Ndb-Plan` | always | `id`, `index:<field>`, `scan`, `snapshot` or `pattern` |
 | `X-Ndb-Examined` | always | candidate rows whose query was evaluated |
 | `X-Ndb-Took-Ms` | always | time spent by the daemon, in ms |

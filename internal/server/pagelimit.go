@@ -57,6 +57,16 @@ func pageWindow(body []byte, maxRows int, code string) ([]byte, error) {
 	return json.Marshal(top)
 }
 
+// totalRelation is X-Ndb-Total-Relation: "gte" when a capped count
+// stopped over its number (the total is a floor), "eq" when it is exact.
+func totalRelation(gte bool) string {
+	if gte {
+		return "gte"
+	}
+
+	return "eq"
+}
+
 // windowCode is the error code of a page limit of the route of path.
 func windowCode(path string) string {
 	if strings.HasSuffix(path, "/_aggregate") {
