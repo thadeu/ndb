@@ -7,6 +7,7 @@ import (
 
 	"github.com/thadeu/ndb/internal/index"
 	"github.com/thadeu/ndb/internal/jsondoc"
+	"github.com/thadeu/ndb/internal/prio"
 	"github.com/thadeu/ndb/internal/query"
 	"github.com/thadeu/ndb/internal/segment"
 )
@@ -254,10 +255,12 @@ func (c *Collection) orderedSegment(ctx context.Context, q *query.Query, s segSn
 			return false
 		}
 
-		if rd.p.ex.RowsRead&1023 == 0 && ctx.Err() != nil {
-			failed = ctx.Err()
+		if rd.p.ex.RowsRead&255 == 0 {
+			if err := prio.Step(ctx, 256); err != nil {
+				failed = err
 
-			return false
+				return false
+			}
 		}
 
 		kept, err := rd.row(e.Row)

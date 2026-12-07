@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/thadeu/ndb/internal/jsondoc"
+	"github.com/thadeu/ndb/internal/prio"
 	"github.com/thadeu/ndb/internal/query"
 	"github.com/thadeu/ndb/internal/segment"
 )
@@ -261,8 +262,10 @@ func (c *Collection) evalCands(ctx context.Context, q *query.Query, src source, 
 	keys := readKeys(q, perPaths(q))
 
 	for i, cd := range src.cands {
-		if i&1023 == 0 && ctx.Err() != nil {
-			return part{}, ctx.Err()
+		if i&63 == 0 {
+			if err := prio.Step(ctx, 64); err != nil {
+				return part{}, err
+			}
 		}
 
 		p.ex.RowsRead++
@@ -448,6 +451,10 @@ func (c *Collection) scanSegment(ctx context.Context, q *query.Query, s segSnap,
 
 		if pageOnly && sc.top.full() {
 			break
+		}
+
+		if err := prio.Step(ctx, int(g.Rows)); err != nil {
+			return part{}, err
 		}
 
 		sc.p.ex.RowGroupsRead++

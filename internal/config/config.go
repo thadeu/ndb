@@ -161,8 +161,11 @@ type Config struct {
 	// MaxReads and MaxWrites are the queries and the writes that run at
 	// once (0 = 4 and 16 per CPU, the default). A request waits up to
 	// QueueWait (default 10s) for a slot, then gets 503 overloaded.
+	// MaxScans is the long queries that run at once (0 = 2 per CPU): a
+	// query still working after a few ms moves to that lane.
 	MaxReads      int           `yaml:"max_reads"`
 	MaxWrites     int           `yaml:"max_writes"`
+	MaxScans      int           `yaml:"max_scans"`
 	QueueWaitText string        `yaml:"queue_wait"`
 	QueueWait     time.Duration `yaml:"-"`
 
@@ -462,8 +465,8 @@ func (c *Config) checkSecurity() error {
 		return fmt.Errorf("%w: max_watches: %d is under 0", ErrInvalid, c.MaxWatches)
 	}
 
-	if c.MaxReads < 0 || c.MaxWrites < 0 {
-		return fmt.Errorf("%w: max_reads and max_writes must be 0 (per CPU) or more", ErrInvalid)
+	if c.MaxReads < 0 || c.MaxWrites < 0 || c.MaxScans < 0 {
+		return fmt.Errorf("%w: max_reads, max_writes and max_scans must be 0 (per CPU) or more", ErrInvalid)
 	}
 
 	if c.QueueWait, err = catalog.ParseDuration(c.QueueWaitText); err != nil || c.QueueWait <= 0 {

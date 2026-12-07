@@ -106,7 +106,7 @@ Any other path is `404 unknown_route`. A known path with another method is `405 
 - The daemon has no TLS. Across machines, put it on a private network (WireGuard) or behind a TLS proxy. See [Deployment](deployment.md).
 - **No browsers by default.** The daemon is for servers: apps, the console server, the CLI. A request with an `Origin` header, or with `Sec-Fetch-Site: cross-site` or `same-site`, is `403 forbidden` on every listener (CSRF guard). An origin in `cors_origins` gets the CORS headers (`Access-Control-Allow-Origin`, `Vary: Origin`) and a `204` answer to its preflight `OPTIONS`; any other `OPTIONS` is `405`.
 - **Host.** On TCP with no token configured, the `Host` must be an IP, `localhost`, a name with no dot, or a name in `allowed_hosts`; else `403 forbidden` (DNS rebinding guard). With a token, and on the unix socket, the `Host` is not checked.
-- **Limits.** `max_conns` limits the open TCP connections (a new one waits). `max_watches` limits the open `_watch` streams (`429 too_many_requests`, with `Retry-After`). `max_reads` and `max_writes` limit the queries and the writes that run at once; the others wait up to `queue_wait`, then get `503 overloaded`, with `Retry-After`.
+- **Limits.** `max_conns` limits the open TCP connections (a new one waits). `max_watches` limits the open `_watch` streams (`429 too_many_requests`, with `Retry-After`). `max_reads` and `max_writes` limit the queries and the writes that run at once; the others wait up to `queue_wait`, then get `503 overloaded`, with `Retry-After`. A query that reads more than 64 row groups moves to the `max_scans` lane and gives the CPU to the short requests.
 
 ## Authentication
 
@@ -220,6 +220,7 @@ Two routes keep the request open. They are not the same feature.
 | Open `_watch` streams | `max_watches`, default no limit | `429 too_many_requests` |
 | Open TCP connections | `max_conns`, default no limit | a new connection waits |
 | Queries that run at once | `max_reads`, default 4 per CPU | waits up to `queue_wait` (10 s), then `503 overloaded` |
+| Long queries (past 64 row groups) that run at once | `max_scans`, default 2 per CPU | waits as long as its client does; gives the CPU to the short requests |
 | Writes that run at once | `max_writes`, default 16 per CPU | waits up to `queue_wait` (10 s), then `503 overloaded` |
 | `_quarantine` `limit` | 1000 | — |
 | Stream read or claim `count` | 10 000 | `400 invalid_request` |

@@ -48,9 +48,11 @@ type Security struct {
 
 	// MaxReads and MaxWrites are the queries and the writes that run at
 	// once (0: 4 and 16 per CPU). A request waits up to QueueWait for a
-	// slot, then gets 503 overloaded (work.go).
+	// slot, then gets 503 overloaded (work.go). MaxScans is the long
+	// queries that run at once (0: 2 per CPU).
 	MaxReads  int
 	MaxWrites int
+	MaxScans  int
 	QueueWait time.Duration
 
 	// BackupTCP lets POST /_backup answer over TCP too, when the daemon has

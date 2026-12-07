@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"github.com/thadeu/ndb/internal/agg"
+	"github.com/thadeu/ndb/internal/prio"
 	"github.com/thadeu/ndb/internal/query"
 	"github.com/thadeu/ndb/internal/segment"
 )
@@ -158,8 +159,10 @@ func (c *Collection) aggCands(ctx context.Context, p *agg.Pipeline, src source, 
 	keys := readKeys(q, append(p.Paths(), p.UnwindPaths()...))
 
 	for i, cd := range src.cands {
-		if i&1023 == 0 && ctx.Err() != nil {
-			return aggPart{}, ctx.Err()
+		if i&63 == 0 {
+			if err := prio.Step(ctx, 64); err != nil {
+				return aggPart{}, err
+			}
 		}
 
 		part.ex.RowsRead++
@@ -216,6 +219,10 @@ func (c *Collection) aggSegment(ctx context.Context, p *agg.Pipeline, s segSnap,
 			part.ex.RowGroupsSkipped++
 
 			continue
+		}
+
+		if err := prio.Step(ctx, int(g.Rows)); err != nil {
+			return aggPart{}, err
 		}
 
 		part.ex.RowGroupsRead++

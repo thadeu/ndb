@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/thadeu/ndb/internal/engine"
+	"github.com/thadeu/ndb/internal/prio"
 )
 
 // laneServer has one read slot and a short queue wait.
@@ -173,6 +174,124 @@ func TestWorkLetsALockHolderPass(t *testing.T) {
 	}
 
 	close(release)
+}
+
+// scanServer has one read slot and one scan slot.
+func scanServer() *Server {
+	s := &Server{}
+	s.SetSecurity(Security{MaxReads: 1, MaxWrites: 1, MaxScans: 1, QueueWait: time.Second})
+
+	return s
+}
+
+// longQuery reads past the budget (and so is demoted), then holds on until
+// release.
+func longQuery(started chan<- struct{}, release <-chan struct{}, stepErr chan<- error) handler {
+	return func(w http.ResponseWriter, r *http.Request, _ *engine.DB) {
+		var err error
+
+		for range 2 {
+			if err = prio.Step(r.Context(), int(prio.Budget)); err != nil {
+				break
+			}
+		}
+
+		if stepErr != nil {
+			stepErr <- err
+		}
+
+		if err != nil {
+			return
+		}
+
+		started <- struct{}{}
+		<-release
+	}
+}
+
+func TestWorkMovesALongQueryToTheScansLane(t *testing.T) {
+	s := scanServer()
+	release := make(chan struct{})
+	started := make(chan struct{}, 1)
+
+	go s.reading(longQuery(started, release, nil))(httptest.NewRecorder(), httptest.NewRequest("POST", "/c/_search", nil), nil)
+
+	<-started
+
+	ls := s.lanes.Load()
+
+	if len(ls.reads.slots) != 0 || len(ls.scans.slots) != 1 {
+		t.Fatalf("reads busy %d, scans busy %d: the scan kept its read slot", len(ls.reads.slots), len(ls.scans.slots))
+	}
+
+	rec := httptest.NewRecorder()
+	done := make(chan struct{})
+
+	go func() {
+		s.reading(func(w http.ResponseWriter, _ *http.Request, _ *engine.DB) {
+			w.WriteHeader(http.StatusOK)
+		})(rec, httptest.NewRequest("POST", "/c/_search", nil), nil)
+		close(done)
+	}()
+
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("a short query waited behind the scan")
+	}
+
+	close(release)
+
+	deadline := time.Now().Add(time.Second)
+
+	for len(ls.scans.slots) != 0 && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+
+	if len(ls.scans.slots) != 0 || len(ls.reads.slots) != 0 {
+		t.Fatalf("slots not given back: reads %d, scans %d", len(ls.reads.slots), len(ls.scans.slots))
+	}
+}
+
+func TestWorkAScanWaitsForAScanSlotUntilItsClientLeaves(t *testing.T) {
+	s := scanServer()
+	release := make(chan struct{})
+	started := make(chan struct{}, 2)
+
+	go s.reading(longQuery(started, release, nil))(httptest.NewRecorder(), httptest.NewRequest("POST", "/c/_search", nil), nil)
+
+	<-started
+
+	ctx, cancel := context.WithCancel(context.Background())
+	stepErr := make(chan error, 1)
+	done := make(chan struct{})
+
+	go func() {
+		s.reading(longQuery(started, release, stepErr))(httptest.NewRecorder(), httptest.NewRequest("POST", "/c/_search", nil).WithContext(ctx), nil)
+		close(done)
+	}()
+
+	time.Sleep(30 * time.Millisecond)
+
+	ls := s.lanes.Load()
+
+	if ls.scans.waiting.Load() != 1 {
+		t.Fatalf("scans waiting %d, want 1", ls.scans.waiting.Load())
+	}
+
+	cancel()
+
+	if err := <-stepErr; err == nil {
+		t.Fatal("the scan that waited for a slot did not stop with its client")
+	}
+
+	<-done
+
+	close(release)
+
+	if ls.scans.waiting.Load() != 0 {
+		t.Fatal("waiting not given back")
+	}
 }
 
 func TestWorkWithoutSecurityRunsAtOnce(t *testing.T) {

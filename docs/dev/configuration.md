@@ -30,6 +30,7 @@ ndb backup [-config f] [-data-dir d] [-url unix://sock] <dest> [-gzip]
 | `-max-watches` | overrides `max_watches`. |
 | `-max-reads` | overrides `max_reads`. |
 | `-max-writes` | overrides `max_writes`. |
+| `-max-scans` | overrides `max_scans`. |
 | `-log-level` | overrides `NDB_LOG_LEVEL` and `log_level`: `debug`, `info`, `warn`, `error` or `quiet`. See [Logs](#logs). |
 | `-log-format` | overrides `NDB_LOG_FORMAT` and `log_format`: `text` or `json`. |
 | `-version` | print the version and exit. |
@@ -106,6 +107,7 @@ An unknown key is an error at start (the file is read in strict mode). Sizes are
 | `max_watches` | the most open `_watch` streams. Over it: `429 too_many_requests`. `0` = no limit (default). |
 | `max_reads` | the queries (find, count, aggregate) that run at once. More wait in a queue. `0` = 4 per CPU (default). See [Security](security.md#denial-of-service-limits). |
 | `max_writes` | the writes (insert, bulk, update, delete, tx) that run at once. More wait in a queue. `0` = 16 per CPU (default). |
+| `max_scans` | the long queries that run at once. A query that reads more than 64 row groups (about 64 000 rows) leaves its `max_reads` slot for one of these, so the short queries never wait behind the long ones; more wait in a queue (no `503`: the query was accepted). `0` = 2 per CPU (default). See [Security](security.md#denial-of-service-limits). |
 | `queue_wait` | how long a request waits for a slot of `max_reads` or `max_writes`. Then it gets `503 overloaded` with `Retry-After`, and nothing runs. Default `10s`. |
 | `replica_of` | makes databases of this daemon [copies](replication.md) of the databases of owners: a comma list of `tcp://:<token>@host:port[/<db>][?as=<db>]`. `NDB_REPLICA_OF` overrides it. Default: none, the daemon owns every database. |
 | `backup_tcp` | `true` lets `POST /_backup` answer over TCP too, when the daemon has a token. For a host that reaches the daemon only by the network (a managed host). `NDB_BACKUP_TCP=1` sets it. Default `false`: the unix socket only. Give the key in `NDB_ENCRYPTION_KEY`, so the file does not hold it. |

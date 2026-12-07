@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"net/http"
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	"github.com/thadeu/ndb/internal/engine"
+	"github.com/thadeu/ndb/internal/prio"
 )
 
 // Backpressure. A small server with many clients must not start every
@@ -24,11 +26,22 @@ import (
 //
 // A get by _id, the admin routes and _watch take no slot: they are cheap or
 // have their own limit. Nor does a request of a lock holder (?lock=).
+//
+// Short queries first. Every request starts in the foreground (package
+// prio). A query still working after prio.Budget rows (64 row groups) is
+// a scan: it
+// gives its reads slot back and waits for a slot of the scans lane
+// (max_scans, 2 per CPU), and from then on it gives the CPU to the
+// foreground requests at each row group. So on a small server a get by an
+// index does not wait behind a scan of the whole collection, neither for a
+// slot nor for the CPU. A scan already accepted is never shed: it waits for
+// its slot as long as its client does.
 
 // The defaults of the lanes.
 const (
 	readsPerCPU      = 4
 	writesPerCPU     = 16
+	scansPerCPU      = 2
 	DefaultQueueWait = 10 * time.Second
 )
 
@@ -80,20 +93,44 @@ func (s *Server) enter(l *lane, w http.ResponseWriter, r *http.Request) bool {
 	}
 }
 
+// take waits for a slot with no time limit: the request was accepted and
+// only its client ends the wait.
+func (l *lane) take(ctx context.Context) error {
+	select {
+	case l.slots <- struct{}{}:
+		return nil
+	default:
+	}
+
+	l.waiting.Add(1)
+	defer l.waiting.Add(-1)
+
+	select {
+	case l.slots <- struct{}{}:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
 // retryAfter is the Retry-After of a shed request, in seconds: a part of
 // the wait, so the clients do not all come back at once.
 func retryAfter(wait time.Duration) int {
 	return max(1, int(wait.Seconds()/4))
 }
 
-// lanes are the two lanes, made by SetSecurity (the routes are built
-// before it runs, so they read the lanes at each request).
+// lanes are the lanes, made by SetSecurity (the routes are built before it
+// runs, so they read the lanes at each request).
 type lanes struct {
-	reads, writes *lane
+	reads, writes, scans *lane
 }
 
 func newLanes(sec Security) *lanes {
-	return &lanes{reads: newLane("reads", sec.MaxReads, readsPerCPU), writes: newLane("writes", sec.MaxWrites, writesPerCPU)}
+	return &lanes{
+		reads:  newLane("reads", sec.MaxReads, readsPerCPU),
+		writes: newLane("writes", sec.MaxWrites, writesPerCPU),
+		scans:  newLane("scans", sec.MaxScans, scansPerCPU),
+	}
 }
 
 // work runs fn in the lane that pick gives. With no lanes (a server
@@ -109,20 +146,62 @@ func (s *Server) work(pick func(*lanes) *lane, fn handler) handler {
 		// The write of a lock holder takes no slot: the writes that wait for
 		// its lock may hold every slot, and only the holder ends the wait.
 		if ls == nil || r.URL.Query().Get("lock") != "" {
-			fn(w, r, db)
+			foreground(fn)(w, r, db)
 
 			return
 		}
 
-		lane := pick(ls)
+		held := pick(ls)
 
-		if !s.enter(lane, w, r) {
+		if !s.enter(held, w, r) {
 			return
 		}
 
-		defer func() { <-lane.slots }()
+		// A query moves to the scans lane when it is demoted. A write keeps
+		// its slot: it is demoted only for the CPU.
+		var demote func(context.Context) error
 
-		fn(w, r, db)
+		if held == ls.reads {
+			demote = func(ctx context.Context) error {
+				<-held.slots
+				held = nil
+
+				if err := ls.scans.take(ctx); err != nil {
+					return err
+				}
+
+				held = ls.scans
+
+				return nil
+			}
+		}
+
+		ctx, end := prio.Start(r.Context(), demote)
+
+		defer func() {
+			end()
+
+			if held != nil {
+				<-held.slots
+			}
+		}()
+
+		fn(w, r.WithContext(ctx), db)
+	}
+}
+
+// foreground runs fn as a foreground request with no lane (a get by _id):
+// the scans give it the CPU.
+func foreground(fn handler) handler {
+	if fn == nil {
+		return nil
+	}
+
+	return func(w http.ResponseWriter, r *http.Request, db *engine.DB) {
+		ctx, end := prio.Start(r.Context(), nil)
+		defer end()
+
+		fn(w, r.WithContext(ctx), db)
 	}
 }
 
@@ -144,7 +223,7 @@ func (s *Server) writeLaneMetrics(w io.Writer) {
 		return
 	}
 
-	lanes := []*lane{ls.reads, ls.writes}
+	lanes := []*lane{ls.reads, ls.writes, ls.scans}
 	gauges := []struct {
 		name, kind string
 		value      func(l *lane) int64
@@ -162,4 +241,6 @@ func (s *Server) writeLaneMetrics(w io.Writer) {
 			fmt.Fprintf(w, "%s{lane=%q} %d\n", g.name, l.name, g.value(l))
 		}
 	}
+
+	fmt.Fprintf(w, "# TYPE ndb_work_foreground gauge\nndb_work_foreground %d\n", prio.Foreground())
 }

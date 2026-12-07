@@ -177,7 +177,7 @@ func (s *Server) routes() http.Handler {
 			"_quarantine":      {{"GET", s.ready(s.quarantine)}},
 			"_doc":             {{"POST", s.ready(s.writing(notOnStream(s.insertOne)))}},
 			"_bulk":            {{"POST", s.ready(s.writing(notOnStream(s.bulk)))}},
-			"_doc/{}":          {{"GET", s.ready(s.get)}, {"DELETE", s.ready(s.writing(s.removeID))}},
+			"_doc/{}":          {{"GET", s.ready(foreground(s.get))}, {"DELETE", s.ready(s.writing(s.removeID))}},
 			"_update/{}":       {{"POST", s.ready(s.writing(notOnStream(s.updateID)))}},
 			"_expire/{}":       {{"POST", s.ready(notOnStream(s.expire))}},
 			"_persist/{}":      {{"POST", s.ready(notOnStream(s.persist))}},
