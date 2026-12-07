@@ -82,6 +82,10 @@ type Explain struct {
 	// left out.
 	Collections        int `json:"collections,omitempty"`
 	CollectionsSkipped int `json:"collections_skipped,omitempty"`
+
+	// Passes is the hash passes of an aggregate whose group table was over
+	// the limit (agg pass.go).
+	Passes int `json:"passes,omitempty"`
 }
 
 func (e *Explain) add(o Explain) {

@@ -104,6 +104,10 @@ func (t *Table) AddElem(vals []query.Value, pos query.Pos, elem int) error {
 		t.key = appendKey(t.key, v)
 	}
 
+	if !t.p.inPass(t.key) {
+		return nil
+	}
+
 	b := t.groups[string(t.key)]
 
 	if b == nil {

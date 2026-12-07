@@ -222,8 +222,6 @@ func AggregateMany(ctx context.Context, cols []Named, body []byte) (Page, error)
 		return Page{}, err
 	}
 
-	budget := cols[0].C.budget()
-
 	qs := make([]*query.Query, len(cols))
 
 	for i := range ps {
@@ -234,21 +232,48 @@ func AggregateMany(ctx context.Context, cols []Named, body []byte) (Page, error)
 
 	read := inTime(qs, cols, spansFor(qs, cols), &skipped)
 
-	all, exs, err := foldAgg(ctx, readWorkers(), len(read), func(k int) (aggPart, error) {
-		part, _, err := cols[read[k]].C.aggTable(ctx, ps[read[k]], budget)
+	// once runs the group stage over the collections, each one with the
+	// pipeline pass gives for its own.
+	once := func(pass func(*agg.Pipeline) *agg.Pipeline) (aggPart, error) {
+		budget := cols[0].C.budget()
 
-		return part, err
-	})
+		all, exs, err := foldAgg(ctx, readWorkers(), len(read), func(k int) (aggPart, error) {
+			part, _, err := cols[read[k]].C.aggTable(ctx, pass(ps[read[k]]), budget)
+
+			return part, err
+		})
+		if err != nil {
+			return aggPart{}, err
+		}
+
+		for _, ex := range exs {
+			all.ex.add(ex)
+		}
+
+		if all.tbl == nil {
+			all.tbl = pass(p).NewTable(budget)
+		}
+
+		return all, nil
+	}
+
+	all, err := once(func(x *agg.Pipeline) *agg.Pipeline { return x })
+
+	if overGroupLimit(err) && p.Passes() {
+		rows, all, err := inPasses(p, func(k, i int) (aggPart, error) {
+			return once(func(x *agg.Pipeline) *agg.Pipeline { return x.Pass(k, i) })
+		})
+		if err != nil {
+			return Page{}, err
+		}
+
+		all.ex.Collections, all.ex.CollectionsSkipped = len(read), skipped.CollectionsSkipped
+
+		return finishPasses(p, rows, all, "pattern")
+	}
+
 	if err != nil {
 		return Page{}, err
-	}
-
-	for _, ex := range exs {
-		all.ex.add(ex)
-	}
-
-	if all.tbl == nil {
-		all.tbl = p.NewTable(budget)
 	}
 
 	all.ex.Collections, all.ex.CollectionsSkipped = len(read), skipped.CollectionsSkipped

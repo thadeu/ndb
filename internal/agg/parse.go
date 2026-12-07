@@ -42,6 +42,10 @@ type Pipeline struct {
 	post   []stage
 	hash   string
 	offset int
+
+	// passes and pass are the hash pass of the group stage (pass.go):
+	// with passes > 1, a table keeps the groups of pass only.
+	passes, pass int
 }
 
 var topKeys = []string{"pipeline", "limit", "skip", "after", "count", "explain"}

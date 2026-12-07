@@ -239,6 +239,6 @@ How many distinct callers each customer had, and which hangup causes:
 
 ## Limits
 
-- The group table is limited in memory. Over the limit the answer is `group_limit_exceeded` (HTTP 422): add a `$match` or use fewer group keys. Each segment and each partition fills its own table, and a table merges into the result as soon as its part ends: the groups it shares with the result give their memory back, so a query holds the result and the tables of the parts still running (one per CPU), not one table per part.
+- The group table is limited in memory (`group_limit`). A `$group` followed by `$sort` and `$limit` (a top n: the 20 biggest customers) runs again in hash passes when its table is over the limit: 2, 4, ... up to 16 passes, each one keeping the groups of its share of the keys and its own top n. The answer is the same; each pass reads the documents again, so 4 passes cost 4 reads for a quarter of the memory. `explain` shows `passes`. Any other pipeline over the limit (or one over it in 16 passes) gets `group_limit_exceeded` (HTTP 422): add a `$match` or use fewer group keys. Each segment and each partition fills its own table, and a table merges into the result as soon as its part ends: the groups it shares with the result give their memory back, so a query holds the result and the tables of the parts still running (one per CPU), not one table per part.
 - An aggregate cursor runs the pipeline again for each page.
 - A bad pipeline is `400 invalid_pipeline`. See [Errors](http/errors.md) for every code.

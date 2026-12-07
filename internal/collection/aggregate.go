@@ -2,6 +2,7 @@ package collection
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"sync"
 
@@ -60,11 +61,82 @@ func (c *Collection) Aggregate(ctx context.Context, p *agg.Pipeline) (Page, erro
 	}
 
 	part, plan, err := c.aggTable(ctx, p, c.budget())
+
+	if overGroupLimit(err) && p.Passes() {
+		rows, all, err := inPasses(p, func(k, i int) (aggPart, error) {
+			part, pp, err := c.aggTable(ctx, p.Pass(k, i), c.budget())
+			plan = pp
+
+			return part, err
+		})
+		if err != nil {
+			return Page{}, err
+		}
+
+		return finishPasses(p, rows, all, plan)
+	}
+
 	if err != nil {
 		return Page{}, err
 	}
 
 	return finishAgg(p, part, plan)
+}
+
+// overGroupLimit tells if err is group_limit_exceeded.
+func overGroupLimit(err error) bool {
+	var qe *query.Error
+
+	return errors.As(err, &qe) && qe.Code() == "group_limit_exceeded"
+}
+
+// inPasses runs the group stage in 2, 4, ... agg.MaxPasses hash passes,
+// until every pass fits the group limit. run runs pass i of k. It gives
+// the top rows of every pass, and their work.
+func inPasses(p *agg.Pipeline, run func(k, i int) (aggPart, error)) ([]map[string]any, aggPart, error) {
+	var err error
+
+	for k := 2; k <= agg.MaxPasses; k *= 2 {
+		var (
+			rows []map[string]any
+			all  aggPart
+		)
+
+		for i := range k {
+			var part aggPart
+
+			if part, err = run(k, i); err != nil {
+				break
+			}
+
+			rows = append(rows, p.PassRows(part.tbl)...)
+			all.matched = part.matched
+			all.ex.add(part.ex)
+		}
+
+		if err == nil {
+			all.ex.Passes = k
+
+			return rows, all, nil
+		}
+
+		if !overGroupLimit(err) {
+			return nil, aggPart{}, err
+		}
+	}
+
+	return nil, aggPart{}, err
+}
+
+// finishPasses runs the stages after the group on the top rows of the
+// passes.
+func finishPasses(p *agg.Pipeline, rows []map[string]any, all aggPart, plan string) (Page, error) {
+	res, err := p.FinishPasses(rows)
+	if err != nil {
+		return Page{}, err
+	}
+
+	return aggPage(p, res, all, plan), nil
 }
 
 // finishAgg runs the stages after the group stage on the merged table.
@@ -74,6 +146,11 @@ func finishAgg(p *agg.Pipeline, part aggPart, plan string) (Page, error) {
 		return Page{}, err
 	}
 
+	return aggPage(p, res, part, plan), nil
+}
+
+// aggPage is the page of the result rows of an aggregate.
+func aggPage(p *agg.Pipeline, res agg.Result, part aggPart, plan string) Page {
 	page := Page{Rows: res.Rows, Next: res.Next, Plan: plan, Examined: part.ex.RowsRead}
 
 	if p.Count {
@@ -86,7 +163,7 @@ func finishAgg(p *agg.Pipeline, part aggPart, plan string) (Page, error) {
 		page.Explain = &ex
 	}
 
-	return page, nil
+	return page
 }
 
 // budget is the memory budget of the group tables of one aggregate.

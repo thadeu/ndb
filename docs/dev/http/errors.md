@@ -65,7 +65,7 @@ The SDKs turn each code into a typed error: Go `ndb.ErrUnknownCollection` (`erro
 | `position_gone` | 410 | A copy asks the [change stream](../replication.md) from a position whose WAL is deleted. The `Ndb-Gone` header lists the collections. The copy takes a snapshot of each one, with no step by hand. |
 | `request_too_large`, `line_too_large` | 413 | The body or a line is over `max_line_size` (or the blob limit). |
 | `lookup_too_large` | 422 | A lookup attaches more than 10 000 documents to one answer. |
-| `group_limit_exceeded` | 422 | The group table of an aggregate is over its memory limit. |
+| `group_limit_exceeded` | 422 | The group table of an aggregate is over its memory limit. A top n (`$group`, `$sort`, `$limit`) first runs again in up to 16 hash passes. |
 | `canceled` | 499 | The client left before the answer (logs and metrics only). |
 | `internal` | 500 | A bug or a disk error. The message stays in the daemon log. |
 | `not_ready` | 503 | The daemon is recovering. Retry. |
