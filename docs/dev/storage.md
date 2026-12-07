@@ -65,7 +65,7 @@ The `_raw` column (the exact documents) is written in pages of about 32 KiB, com
 
 A sealed document is not in a map: a lookup by `_id` asks the memtable, then the key files of the segments from the newest. One bitmap per segment marks the rows that are still the current version of their document; a scan reads only those, and a `_count` with no conditions adds whole row groups from the bits. The bits are saved with each checkpoint, and the WAL tail clears them again after a crash.
 
-`memory_limit` (default 384 MiB) is the Go heap soft limit: with it the daemon stays near 512 MB of RSS. The OS page cache holds the hot parts of the segments; it is not the daemon's memory, and the kernel takes it back under pressure.
+`memory_limit` (default 70% of the memory of the container, or 384 MiB outside one) is the Go heap soft limit: with 384 MiB the daemon stays near 512 MB of RSS. The OS page cache holds the hot parts of the segments; it is not the daemon's memory, and the kernel takes it back under pressure.
 
 A data dir of a version before 1.1 has segments without key files: the first start writes them once (it reads every row id, so it needs memory for one map of the ids).
 

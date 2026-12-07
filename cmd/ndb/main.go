@@ -188,13 +188,14 @@ func run(args []string) error {
 	}
 
 	// memory_limit is the Go heap soft limit (plan §11.4). Without it (and
-	// without GOMEMLIMIT) the default keeps the daemon near 512 MB: the GC
-	// works harder instead of letting the heap double.
+	// without GOMEMLIMIT) the default is 70% of the memory of the container,
+	// or 384 MiB outside one: the GC works harder instead of letting the
+	// heap double, but not so hard that it takes the CPU of the queries.
 	switch {
 	case cfg.MemoryLimit > 0:
 		debug.SetMemoryLimit(cfg.MemoryLimit)
 	case os.Getenv("GOMEMLIMIT") == "":
-		debug.SetMemoryLimit(config.DefaultMemoryLimit)
+		debug.SetMemoryLimit(config.MemoryLimit())
 	}
 
 	if cfg.ReadCache > 0 {
