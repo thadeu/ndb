@@ -134,7 +134,7 @@ func TestBloomFilterOnIndexedColumn(t *testing.T) {
 	}
 }
 
-func TestZstdAndDictionaryEncoding(t *testing.T) {
+func TestSnappyAndDictionaryEncoding(t *testing.T) {
 	var rows []segment.Row
 
 	for i := range 100 {
@@ -155,8 +155,8 @@ func TestZstdAndDictionaryEncoding(t *testing.T) {
 			continue
 		}
 
-		if cc.MetaData.Codec != format.Zstd {
-			t.Fatalf("codec = %v, want zstd", cc.MetaData.Codec)
+		if cc.MetaData.Codec != format.Snappy {
+			t.Fatalf("codec = %v, want snappy", cc.MetaData.Codec)
 		}
 
 		if !hasEncoding(cc.MetaData.Encoding, format.RLEDictionary) {

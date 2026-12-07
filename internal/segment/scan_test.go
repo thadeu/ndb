@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/parquet-go/parquet-go/compress/snappy"
+	"github.com/parquet-go/parquet-go/compress/zstd"
 	"github.com/thadeu/ndb/internal/segment"
 )
 
@@ -109,6 +111,23 @@ func TestBloomPerGroup(t *testing.T) {
 
 	if _, known := r.Bloom(0, "n", segment.Scalar{Kind: segment.ScalarNumber, Num: 3}); known {
 		t.Fatal("a column without a filter is not known")
+	}
+}
+
+// TestReadsAZstdSegment checks that a segment written before the columns
+// moved to snappy still reads.
+func TestReadsAZstdSegment(t *testing.T) {
+	segment.ColumnCodec = &zstd.Codec{}
+	r := openReader(t, scanRows(20), "status")
+	segment.ColumnCodec = &snappy.Codec{}
+
+	g, err := r.ReadGroup(0, []string{"n"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if g.IDs[3] != "r3" || g.Cells[0][3].Vals[0].Num != 3 {
+		t.Fatalf("row 3 = %s %+v", g.IDs[3], g.Cells[0][3])
 	}
 }
 

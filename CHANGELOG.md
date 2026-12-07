@@ -6,6 +6,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Changed
+
+- **A page with no sort stops reading at its last row.** A search with a `limit`, no `sort` and no `count` stops reading a segment once the page holds its rows, and no longer cuts a segment into parallel parts that each read a row group. On 519k notes and 1 vCPU, `service.code = x, limit 50` (no index) went from 136 ms to 13 ms.
+- **Query columns are compressed with Snappy, not zstd.** A scan decompresses the columns of its filter in each row group it reads; zstd was about a quarter of its CPU. With Snappy, on 1 vCPU: a regex scan of 519k notes went from 193 ms to 136 ms, a group by `status` from 111 ms to 85 ms, a count with no index from 5.2 to 7.1 per second. Segments are about 8% larger. Older segments are read as they are; compaction rewrites them.
+
 ## [1.35.0] - 2026-12-07
 
 ### Added

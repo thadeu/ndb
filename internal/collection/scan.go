@@ -112,8 +112,11 @@ func (c *Collection) execute(ctx context.Context, q *query.Query, src source, cu
 	// A count counts most row groups from their bits once its top-k holds
 	// the first rows; parts of one segment would each read a group for
 	// their own top-k first, so a count keeps one unit per segment.
-	// An ordered read walks the key file of a whole segment.
-	if !q.Count && src.order == nil {
+	// An ordered read walks the key file of a whole segment. A page with no
+	// sort finds its rows in the first groups of a segment and stops there.
+	pageOnly := len(q.Sort) == 0 && q.Per == nil
+
+	if !q.Count && src.order == nil && !pageOnly {
 		segs = splitSegs(segs, c.scanWorkers)
 	}
 
@@ -407,6 +410,11 @@ func (c *Collection) scanSegment(ctx context.Context, q *query.Query, s segSnap,
 	q = visibleQuery(q, s, bounds)
 	sc := newSegScan(q, s.r, cur, hasCur)
 	countable := len(q.Sort) == 0 && !hasCur && !q.NeedsDoc()
+
+	// Rows come in insertion order: with no sort, once the top-k holds
+	// its rows no later row of the segment enters it, so a page that
+	// does not count its matches stops reading.
+	pageOnly := len(q.Sort) == 0 && !q.Count && q.Per == nil
 	whole := !q.HasWhere() || s.exact
 	timeOnly := !whole && q.TimeOnly()
 
@@ -431,6 +439,10 @@ func (c *Collection) scanSegment(ctx context.Context, q *query.Query, s segSnap,
 			sc.p.ex.RowGroupsSkipped++
 
 			continue
+		}
+
+		if pageOnly && sc.top.full() {
+			break
 		}
 
 		sc.p.ex.RowGroupsRead++
