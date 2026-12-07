@@ -398,6 +398,11 @@ type segScan struct {
 
 	// perAt is the path index of q.Per.Field (per mode).
 	perAt int
+
+	// memo keeps the values met by path index (memo.go); cands is the
+	// buffer of match.
+	memo  []*valueMemo
+	cands [][]query.Value
 }
 
 // scanSegment reads one segment. A row group that its live bits, zone maps
@@ -580,8 +585,19 @@ func (sc *segScan) row(rows segment.GroupRows, i, abs int) error {
 // match runs where on the column values, and on the document for a row
 // whose column cannot answer.
 func (st *rowState) match() (bool, error) {
-	cands := make([][]query.Value, len(st.sc.where))
 	known := !st.sc.q.NeedsDoc()
+
+	if known && len(st.sc.where) == 1 {
+		if matched, ok := st.sc.matchOne(st.rows.Cells[st.sc.where[0]][st.i]); ok {
+			return matched, nil
+		}
+	}
+
+	if len(st.sc.cands) != len(st.sc.where) {
+		st.sc.cands = make([][]query.Value, len(st.sc.where))
+	}
+
+	cands := st.sc.cands
 
 	for slot, at := range st.sc.where {
 		if !known {
@@ -596,7 +612,7 @@ func (st *rowState) match() (bool, error) {
 			break
 		}
 
-		_, cands[slot] = cellValues(cell, st.sc.q.IsTime(st.sc.paths[at]))
+		_, cands[slot] = st.sc.values(at, cell, st.sc.q.IsTime(st.sc.paths[at]))
 		cands[slot] = query.TextID(st.sc.paths[at], cands[slot])
 	}
 
@@ -618,7 +634,7 @@ func (st *rowState) perKeys() ([]string, error) {
 	isTime := q.IsTime(q.Per.Field)
 
 	if cell := st.rows.Cells[st.sc.perAt][st.i]; cell.Known {
-		elems, _ := cellValues(cell, isTime)
+		elems, _ := st.sc.values(st.sc.perAt, cell, isTime)
 
 		return perKeys(elems), nil
 	}
@@ -640,7 +656,7 @@ func (st *rowState) keys() ([]query.Value, error) {
 		cell := st.rows.Cells[st.sc.sorted[j]][st.i]
 
 		if cell.Known {
-			elems[j], _ = cellValues(cell, q.IsTime(s.Path))
+			elems[j], _ = st.sc.values(st.sc.sorted[j], cell, q.IsTime(s.Path))
 
 			continue
 		}
@@ -696,6 +712,12 @@ func (st *rowState) decode() error {
 // cellValues returns the elements of a known cell and its candidates: the
 // elements, and for an array the whole array too, as the matcher sees it.
 func cellValues(c segment.Cell, isTime bool) (elems, cands []query.Value) {
+	if !c.List && len(c.Vals) == 1 {
+		elems = []query.Value{query.FromJSON(rawOf(c.Vals[0]), isTime)}
+
+		return elems, elems
+	}
+
 	raws := make([]any, len(c.Vals))
 	elems = make([]query.Value, len(c.Vals))
 

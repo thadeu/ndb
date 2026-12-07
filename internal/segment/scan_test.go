@@ -3,6 +3,7 @@ package segment_test
 import (
 	"bytes"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/parquet-go/parquet-go/compress/snappy"
@@ -128,6 +129,74 @@ func TestReadsAZstdSegment(t *testing.T) {
 
 	if g.IDs[3] != "r3" || g.Cells[0][3].Vals[0].Num != 3 {
 		t.Fatalf("row 3 = %s %+v", g.IDs[3], g.Cells[0][3])
+	}
+}
+
+// TestCellsOfEveryPageKind checks the cells of plain columns against the
+// documents: dictionary strings, unique strings over several pages, ints,
+// floats, bools, missing values, and a keep that skips rows.
+func TestCellsOfEveryPageKind(t *testing.T) {
+	var rows []segment.Row
+
+	for i := range 3000 {
+		doc := fmt.Sprintf(`{"id":"r%d","u":"user-%05d-%s","f":%d.5,"b":%v`, i, i, strings.Repeat("x", 40), i, i%2 == 0)
+
+		if i%7 != 0 {
+			doc += fmt.Sprintf(`,"s":"v%d"`, i%5)
+		}
+
+		if i%11 != 0 {
+			doc += fmt.Sprintf(`,"n":%d`, i*3)
+		}
+
+		rows = append(rows, row(fmt.Sprintf("r%d", i), uint64(i+1), doc+"}"))
+	}
+
+	r := openReader(t, rows)
+	paths := []string{"s", "u", "n", "f", "b"}
+
+	want := func(i int, path string) (segment.Scalar, bool) {
+		switch path {
+		case "s":
+			return segment.Scalar{Kind: segment.ScalarString, Str: fmt.Sprintf("v%d", i%5)}, i%7 != 0
+		case "u":
+			return segment.Scalar{Kind: segment.ScalarString, Str: fmt.Sprintf("user-%05d-%s", i, strings.Repeat("x", 40))}, true
+		case "n":
+			return segment.Scalar{Kind: segment.ScalarNumber, Num: float64(i * 3)}, i%11 != 0
+		case "f":
+			return segment.Scalar{Kind: segment.ScalarNumber, Num: float64(i) + 0.5}, true
+		}
+
+		return segment.Scalar{Kind: segment.ScalarBool, Bool: i%2 == 0}, true
+	}
+
+	keep := func(k int) bool { return k%3 != 1 }
+
+	for g, grp := range r.Groups() {
+		all, err := r.ReadGroup(g, paths)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		kept, err := r.ReadCells(g, paths, keep)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		for p, path := range paths {
+			for k := range grp.Rows {
+				s, known := want(grp.Start+k, path)
+
+				for _, c := range []struct {
+					cell  segment.Cell
+					known bool
+				}{{all.Cells[p][k], known}, {kept.Cells[p][k], known && keep(k)}} {
+					if c.cell.Known != c.known || c.known && (c.cell.List || len(c.cell.Vals) != 1 || c.cell.Vals[0] != s) {
+						t.Fatalf("row %d %s = %+v, want %+v known %v", grp.Start+k, path, c.cell, s, c.known)
+					}
+				}
+			}
+		}
 	}
 }
 

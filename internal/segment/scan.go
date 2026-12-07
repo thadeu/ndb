@@ -4,10 +4,12 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"io"
 	"math"
 	"strings"
 
 	"github.com/parquet-go/parquet-go"
+	"github.com/parquet-go/parquet-go/encoding"
 )
 
 // Column reads for a scan (plan §11.2). A scan reads only the columns of the
@@ -354,6 +356,10 @@ func (r *parquetReader) cellsOf(rg parquet.RowGroup, path string, n int, keep fu
 // A plain column has one value a row: the cells share one block of
 // scalars, so a group costs one allocation, not one a row.
 func fillCells(cells []Cell, chunk parquet.ColumnChunk, list bool, keep func(int) bool) error {
+	if !list {
+		return fillPlain(cells, chunk, keep)
+	}
+
 	row := -1
 
 	var one []Scalar
@@ -387,6 +393,191 @@ func fillCells(cells []Cell, chunk parquet.ColumnChunk, list bool, keep func(int
 		one[row] = s
 		cells[row].Vals = one[row : row+1 : row+1]
 	})
+}
+
+// fillPlain fills the cells of a column with one value a row, a page at a
+// time. A page with a dictionary converts each value of the dictionary once
+// and gives each row its scalar by index: no parquet.Value and no string
+// is made for a row. A page of plain numbers is read from its array. Any
+// other page (booleans) is read value by value.
+func fillPlain(cells []Cell, chunk parquet.ColumnChunk, keep func(int) bool) error {
+	pages := chunk.Pages()
+
+	defer pages.Close()
+
+	one := make([]Scalar, len(cells))
+	fill := plainFill{cells: cells, one: one, keep: keep}
+
+	for {
+		page, err := pages.ReadPage()
+
+		if errors.Is(err, io.EOF) {
+			return nil
+		}
+
+		if err != nil {
+			return err
+		}
+
+		if !fill.page(page) {
+			if err := fill.values(page); err != nil {
+				return err
+			}
+		}
+
+		fill.row += int(page.NumRows())
+	}
+}
+
+// plainFill is the state of fillPlain across the pages of one chunk.
+type plainFill struct {
+	cells []Cell
+	one   []Scalar
+	keep  func(int) bool
+	row   int
+
+	dict     parquet.Dictionary
+	dictVals []Scalar
+	intern   map[string]string
+}
+
+// set gives row r (in the group) the scalar s, when the row is kept.
+func (f *plainFill) set(r int, s Scalar) {
+	if r >= len(f.cells) || (f.keep != nil && !f.keep(r)) {
+		return
+	}
+
+	f.one[r] = s
+	f.cells[r] = Cell{Known: true, Vals: f.one[r : r+1 : r+1]}
+}
+
+// wants tells if row r (in the group) is kept, so a value is made only
+// for a kept row.
+func (f *plainFill) wants(r int) bool {
+	return r < len(f.cells) && (f.keep == nil || f.keep(r))
+}
+
+// page fills the rows of one page from its arrays. ok is false when the
+// page is of a kind it does not read; nothing was filled then.
+func (f *plainFill) page(page parquet.Page) bool {
+	defs := page.DefinitionLevels()
+	data := page.Data()
+	n := int(page.NumRows())
+
+	present := n
+
+	if len(defs) > 0 {
+		present = 0
+
+		for _, d := range defs {
+			if d > 0 {
+				present++
+			}
+		}
+	}
+
+	var at func(k, r int)
+
+	switch dict := page.Dictionary(); {
+	case dict != nil && data.Kind() == encoding.Int32:
+		idx := data.Int32()
+
+		if len(idx) != present {
+			return false
+		}
+
+		vals := f.dictOf(dict)
+
+		at = func(k, r int) {
+			if i := idx[k]; i >= 0 && int(i) < len(vals) {
+				f.set(r, vals[i])
+			}
+		}
+	case dict == nil && data.Kind() == encoding.Int64:
+		nums := data.Int64()
+
+		if len(nums) != present {
+			return false
+		}
+
+		at = func(k, r int) { f.set(r, Scalar{Kind: ScalarNumber, Num: float64(nums[k])}) }
+	case dict == nil && data.Kind() == encoding.Double:
+		nums := data.Double()
+
+		if len(nums) != present {
+			return false
+		}
+
+		at = func(k, r int) { f.set(r, Scalar{Kind: ScalarNumber, Num: nums[k]}) }
+	default:
+		return false
+	}
+
+	k := 0
+
+	for j := range n {
+		if len(defs) > 0 && defs[j] == 0 {
+			continue
+		}
+
+		at(k, f.row+j)
+		k++
+	}
+
+	return true
+}
+
+// dictOf is the scalars of a dictionary, made once for the chunk: its
+// pages share one dictionary.
+func (f *plainFill) dictOf(dict parquet.Dictionary) []Scalar {
+	if dict == f.dict {
+		return f.dictVals
+	}
+
+	kind := dict.Type().Kind()
+	vals := make([]Scalar, dict.Len())
+
+	for i := range vals {
+		vals[i] = scalarOf(dict.Index(int32(i)), kind)
+	}
+
+	f.dict, f.dictVals = dict, vals
+
+	return vals
+}
+
+// values fills the rows of one page value by value.
+func (f *plainFill) values(page parquet.Page) error {
+	if f.intern == nil {
+		f.intern = map[string]string{}
+	}
+
+	bp := valueBufs.Get().(*[]parquet.Value)
+	defer valueBufs.Put(bp)
+
+	buf := (*bp)[:min(page.NumValues(), int64(len(*bp)))]
+	vr := page.Values()
+	r := f.row
+
+	for {
+		n, err := vr.ReadValues(buf)
+
+		for _, v := range buf[:n] {
+			if v.DefinitionLevel() > 0 && f.wants(r) {
+				f.set(r, internScalar(v, f.intern))
+			}
+
+			r++
+		}
+
+		if errors.Is(err, io.EOF) {
+			return nil
+		}
+
+		if err != nil {
+			return err
+		}
+	}
 }
 
 // internLimit is how many distinct strings one chunk shares: a column of

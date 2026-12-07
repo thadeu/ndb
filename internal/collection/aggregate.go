@@ -328,6 +328,13 @@ func fillValues(p *agg.Pipeline, st *rowState, at []int, paths []string, vals []
 	for k, path := range paths {
 		cell := st.rows.Cells[at[k]][st.i]
 
+		if cell.Known && st.sc.memoable(at[k], cell) {
+			elems, _ := st.sc.values(at[k], cell, p.IsTime(path))
+			vals[k] = elems[0]
+
+			continue
+		}
+
 		if cell.Known {
 			vals[k] = cellValue(cell, p.IsTime(path))
 
