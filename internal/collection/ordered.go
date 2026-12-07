@@ -3,6 +3,7 @@ package collection
 import (
 	"bytes"
 	"context"
+	"math/bits"
 
 	"github.com/thadeu/ndb/internal/index"
 	"github.com/thadeu/ndb/internal/jsondoc"
@@ -220,12 +221,20 @@ func (c *Collection) orderedSegment(ctx context.Context, q *query.Query, s segSn
 	rd := &orderedRead{q: vq, ref: ref, live: s.live, seen: newBitset(ref.Len()), cur: cur, hasCur: hasCur, top: newTopK(vq)}
 	rd.keys = readKeys(vq, []string{idField})
 
+	need := q.Skip + q.Limit + 1
+	budget := orderBudget(need)
+
+	if many, err := rd.tooManyExtra(s.order, o, budget); err != nil || many {
+		if err != nil {
+			return part{}, err
+		}
+
+		return c.scanSegment(ctx, q, s, cur, hasCur)
+	}
+
 	if err := rd.extra(s.order, o); err != nil {
 		return part{}, err
 	}
-
-	need := q.Skip + q.Limit + 1
-	budget := orderBudget(need)
 
 	var (
 		accepted int
@@ -306,6 +315,29 @@ type orderedRead struct {
 	hasCur bool
 	top    *topK
 	p      part
+}
+
+// tooManyExtra tells if the rows with no key (a sparse index) are more
+// than the budget: read one by one, they would cost more than a scan.
+func (rd *orderedRead) tooManyExtra(keys *segment.Keys, o *orderPlan, budget int) (bool, error) {
+	if !o.missing {
+		return false, nil
+	}
+
+	rows, err := rd.ref.noKeyRows(o.field, keys)
+	if err != nil {
+		return false, err
+	}
+
+	n := 0
+
+	for i, word := range rows {
+		if i < len(rd.live) {
+			n += bits.OnesCount64(word & rd.live[i])
+		}
+	}
+
+	return n > budget, nil
 }
 
 // extra reads the rows that the key order leaves out (see the notes).

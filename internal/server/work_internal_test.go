@@ -140,6 +140,41 @@ func TestWorkDropsAClientThatLeavesWhileItWaits(t *testing.T) {
 	}
 }
 
+func TestWorkLetsALockHolderPass(t *testing.T) {
+	s := laneServer(time.Minute)
+	release := make(chan struct{})
+	started := make(chan struct{})
+
+	write := s.writing(func(w http.ResponseWriter, r *http.Request, _ *engine.DB) {
+		if r.URL.Query().Get("lock") == "" {
+			close(started)
+			<-release
+		}
+
+		w.WriteHeader(http.StatusOK)
+	})
+
+	go write(httptest.NewRecorder(), httptest.NewRequest("POST", "/c/_update/a", nil), nil)
+
+	<-started
+
+	rec := httptest.NewRecorder()
+	done := make(chan struct{})
+
+	go func() {
+		write(rec, httptest.NewRequest("POST", "/c/_update/a?lock=tok", nil), nil)
+		close(done)
+	}()
+
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("the write of the lock holder waited for a slot")
+	}
+
+	close(release)
+}
+
 func TestWorkWithoutSecurityRunsAtOnce(t *testing.T) {
 	s := &Server{}
 	rec := httptest.NewRecorder()

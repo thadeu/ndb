@@ -165,6 +165,44 @@ func orderedAgainstScan(t *testing.T, seed uint64) {
 	}
 }
 
+// TestOrderedReadOnASparseIndexScans checks that a sort on a field that
+// few documents have does not read every other document one by one.
+func TestOrderedReadOnASparseIndexScans(t *testing.T) {
+	c := openData(t, t.TempDir(), catalog.Def{Indexes: []string{"rare"}})
+	ref := openData(t, t.TempDir(), catalog.Def{})
+
+	t.Cleanup(func() {
+		c.Close()
+		ref.Close()
+	})
+
+	docs := rangeDocs(0, 3000, func(i int) string {
+		if i%50 == 0 {
+			return fmt.Sprintf(`{"_id":"d%05d","rare":%d}`, i, i%7)
+		}
+
+		return fmt.Sprintf(`{"_id":"d%05d","n":%d}`, i, i)
+	})
+
+	sealBatch(t, c, docs)
+	bulk(t, ref, docs)
+	waitReady(t, c)
+
+	for _, body := range []string{
+		`{"sort":{"rare":-1},"limit":5}`,
+		`{"sort":{"rare":1},"limit":5}`,
+		`{"query":{"n":{"$gt":10}},"sort":{"rare":1},"limit":5}`,
+	} {
+		if got, want := answersOf(t, c, body), answersOf(t, ref, body); !slices.Equal(got, want) {
+			t.Fatalf("%s:\n got %q\nwant %q", body, got, want)
+		}
+
+		if e := explainOf(t, c, body); e.RowGroupsRead != 3 {
+			t.Fatalf("%s: %+v, want the column scan of the segment", body, *e)
+		}
+	}
+}
+
 // TestOrderedReadReadsOnlyThePage checks that a sorted page with a compound
 // index reads about the rows of the page in each segment, not every
 // match, and that the next page of a cursor costs the same.

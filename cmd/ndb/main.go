@@ -391,7 +391,7 @@ func serve(ctx context.Context, cfg config.Config, token string, lg *logging.Log
 	}
 
 	log.Info("listening", "unix", cfg.Listen.Unix, "tcp", cfg.Listen.TCP, "token_file", token != "", "scoped_tokens", len(scoped),
-		"cors_origins", len(cfg.CORSOrigins), "allowed_hosts", len(cfg.AllowedHosts), "max_conns", cfg.MaxConns, "max_watches", cfg.MaxWatches)
+		"cors_origins", len(cfg.CORSOrigins), "allowed_hosts", len(cfg.AllowedHosts), "max_conns", cfg.MaxConns, "max_watches", cfg.MaxWatches, "max_reads", cfg.MaxReads, "max_writes", cfg.MaxWrites, "queue_wait", cfg.QueueWait.String())
 
 	began := time.Now()
 

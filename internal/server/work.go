@@ -23,7 +23,7 @@ import (
 // running stops at its next check of the request context.
 //
 // A get by _id, the admin routes and _watch take no slot: they are cheap or
-// have their own limit.
+// have their own limit. Nor does a request of a lock holder (?lock=).
 
 // The defaults of the lanes.
 const (
@@ -106,7 +106,9 @@ func (s *Server) work(pick func(*lanes) *lane, fn handler) handler {
 	return func(w http.ResponseWriter, r *http.Request, db *engine.DB) {
 		ls := s.lanes.Load()
 
-		if ls == nil {
+		// The write of a lock holder takes no slot: the writes that wait for
+		// its lock may hold every slot, and only the holder ends the wait.
+		if ls == nil || r.URL.Query().Get("lock") != "" {
 			fn(w, r, db)
 
 			return
