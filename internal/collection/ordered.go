@@ -168,7 +168,15 @@ func orderKeys(r segment.Reader, o *orderPlan) *segment.Keys {
 
 // seekKey is the key of the cursor position in the key file of o.
 func (o *orderPlan) seekKey(cur query.Pos) []byte {
+	// In _id order the key is the _id. Seek by the key, not by cur.ID: a
+	// pattern read gives a partition a cursor whose ID is only a tie-break
+	// (before or after every _id), the key being the last row of another
+	// partition.
 	if o.field == "" {
+		if len(cur.Keys) > 0 && cur.Keys[0].Kind == query.String {
+			return []byte(cur.Keys[0].Str)
+		}
+
 		return []byte(cur.ID)
 	}
 

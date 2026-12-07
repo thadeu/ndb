@@ -17,6 +17,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Query columns are compressed with Snappy, not zstd.** A scan decompresses the columns of its filter in each row group it reads; zstd was about a quarter of its CPU. With Snappy, on 1 vCPU: a regex scan of 519k notes went from 193 ms to 136 ms, a group by `status` from 111 ms to 85 ms, a count with no index from 5.2 to 7.1 per second. Segments are about 8% larger. Older segments are read as they are; compaction rewrites them.
 - **A scan converts each distinct value once, not once a row.** A column page with a dictionary gives each row its value by index, with no value object and no string made for the row. A scan keeps the query value of each string it meets (up to 4096 a path; a path of mostly distinct values turns this off), and a filter on one path matches each distinct value once: a regex runs once per name, not once per note. Booleans share two values. On 519k notes and 1 vCPU, with the Snappy columns: the regex scan went from 136 ms to 79 ms, the group by `status` from 85 ms to 71 ms, the count with no index from 7.1 to 10.7 per second.
 
+### Fixed
+
+- **A sort by `_id` over a pattern or a partitioned collection pages every row.** The read in `_id` order seeked by the tie-break of the cursor, not by its key: a partition named before the one of the last row skipped all its rows left. On 2 million notes in 13 monthly partitions, paging by `_id` read 51 thousand.
+
 ## [1.35.0] - 2026-12-07
 
 ### Added

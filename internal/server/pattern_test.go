@@ -2,6 +2,7 @@ package server_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -142,6 +143,47 @@ func TestPatternFindSorted(t *testing.T) {
 
 	if got := ids(walk(t, h, "/logs-2026-*/_search", `{"sort":{"at":1},"limit":2}`)); !slices.Equal(got, asc) {
 		t.Fatalf("asc pages = %v, want %v", got, asc)
+	}
+}
+
+// TestPatternPagesByIDAcrossPartitions walks a sort by _id over partitions
+// whose ids interleave, as the ids of a partitioned collection do: every
+// page starts where the last one ended, in every partition.
+func TestPatternPagesByIDAcrossPartitions(t *testing.T) {
+	_, h := newHandler(t)
+
+	parts := []string{"logs-2026-10", "logs-2026-11", "logs-2026-12"}
+	docs := make([][]string, len(parts))
+
+	var want []string
+
+	for i := range 600 {
+		id := fmt.Sprintf("d%04d", i)
+		docs[i%3] = append(docs[i%3], fmt.Sprintf(`{"_id":%q,"n":%d}`, id, i))
+		want = append(want, id)
+	}
+
+	for i, name := range parts {
+		expectStatus(t, call(h, "POST", "/"+name+"/_bulk", `{"docs":[`+strings.Join(docs[i], ",")+`]}`), http.StatusOK)
+	}
+
+	expectStatus(t, call(h, "POST", "/logs-2026-10/_compact", ``), http.StatusOK)
+	expectStatus(t, call(h, "POST", "/logs-2026-11/_compact", ``), http.StatusOK)
+
+	if got := ids(walk(t, h, "/logs-2026-*/_search", `{"sort":{"_id":1},"limit":50}`)); !slices.Equal(got, want) {
+		t.Fatalf("asc: %d rows, first %v", len(got), got[:min(len(got), 8)])
+	}
+
+	slices.Reverse(want)
+
+	if got := ids(walk(t, h, "/logs-2026-*/_search", `{"sort":{"_id":-1},"limit":50}`)); !slices.Equal(got, want) {
+		t.Fatalf("desc: %d rows, first %v", len(got), got[:min(len(got), 8)])
+	}
+
+	slices.Reverse(want)
+
+	if got := ids(walk(t, h, "/logs-2026-*/_search", `{"sort":{"n":1},"limit":50}`)); !slices.Equal(got, want) {
+		t.Fatalf("by n: %d rows, first %v", len(got), got[:min(len(got), 8)])
 	}
 }
 
