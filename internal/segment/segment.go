@@ -47,6 +47,17 @@ type Writer interface {
 // Raw loads one document. The rest are the column reads of a scan (scan.go).
 type Reader interface {
 	Len() int
+
+	// InsertionOrder tells if the rows are in insertion order (their seq
+	// grows), as a seal writes them. A compaction by cluster_by orders
+	// them by its fields.
+	InsertionOrder() bool
+
+	// SeqRange bounds the insertion positions of the rows of one row
+	// group, from the page index of _seq: no row is below lo or above hi
+	// (lo may be lower than every row). ok is false without the index.
+	SeqRange(group int) (lo, hi uint64, ok bool)
+
 	Entries(fn func(row int, r Row) error) error
 	Raw(row int) ([]byte, error)
 	Close() error

@@ -31,6 +31,7 @@ ndb is one Go daemon. It stores documents (JSON objects) in collections and answ
 - **Only `_doc` and `_bulk` create a collection.** `_update/{id}` (also with upsert), `_expire` and `_persist` on an unknown collection are `404 unknown_collection`: `PUT /{coll}` first.
 - **`_bulk` is all or nothing**, also on a partitioned collection (all checks run before any write).
 - **Partitioned collections** (`partition_by`, set only when the collection is made): `_id` is unique across the partitions, and a partition name (`calls-2026-11`) belongs to its logical collection.
+- **`cluster_by`** (`"tenant_id,issued_at"`): a compaction orders the rows by these fields, so a read of one tenant opens a few row groups. Answers do not change; a page with no `sort` reads more. Declare it any time; `POST /{coll}/_compact` applies it now.
 - **Patterns** (`logs-*`, `a,b`) work only on `GET /{coll}`, `_search`, `_count`, `_aggregate`. Every other route is `pattern_read_only`.
 - **Drop and truncate** need `?confirm={coll}`.
 

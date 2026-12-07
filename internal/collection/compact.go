@@ -142,6 +142,10 @@ func (c *Collection) compactRange(lo, hi int) error {
 		return err
 	}
 
+	if err := c.clusterLive(&plan); err != nil {
+		return err
+	}
+
 	tombs, err := c.planDrops(&plan, lo)
 	if err != nil {
 		return err
@@ -414,7 +418,8 @@ func rowHidden(r *segRef, row int, rows segment.GroupRows, i int, bounds []hideB
 }
 
 // mergedRows streams the rows of the merged segment: tombstones first, then
-// the kept rows in insertion order, as a seal does. Each document is read
+// the kept rows in insertion order, as a seal does, or in cluster_by order
+// (cluster.go). Each document is read
 // from its segment when the encoder asks for it.
 func (c *Collection) mergedRows(plan compactPlan, tombs []segment.Row) func(fn func(sideRow) error) error {
 	return func(fn func(sideRow) error) error {

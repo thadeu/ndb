@@ -1,11 +1,13 @@
 package collection
 
 import (
+	"cmp"
 	"encoding/binary"
 	"encoding/hex"
 	"errors"
 	"math/bits"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/thadeu/ndb/internal/fs"
@@ -416,6 +418,36 @@ func (c *Collection) sealedLen() int {
 	}
 
 	return n
+}
+
+// eachLiveBySeq is eachLive in insertion order, for a segment ordered by
+// cluster_by: it holds the stubs of the live rows of the segments.
+func eachLiveBySeq(segs []segSnap, fn func(id string, e *entry) error) error {
+	type stub struct {
+		id string
+		e  *entry
+	}
+
+	var all []stub
+
+	err := eachLive(segs, func(id string, e *entry) error {
+		all = append(all, stub{id, e})
+
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+
+	slices.SortFunc(all, func(a, b stub) int { return cmp.Compare(a.e.seq, b.e.seq) })
+
+	for _, s := range all {
+		if err := fn(s.id, s.e); err != nil {
+			return err
+		}
+	}
+
+	return nil
 }
 
 // eachLive calls fn with the id and a stub of every row whose bit is set in

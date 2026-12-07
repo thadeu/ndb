@@ -91,6 +91,13 @@ type Def struct {
 	PartitionBy string `json:"partition_by,omitempty" yaml:"partition_by"`
 	PartitionOf string `json:"partition_of,omitempty" yaml:"-"`
 
+	// ClusterBy orders the rows of a compacted segment by these fields
+	// ("tenant_id" or "tenant_id,issued_at"), then by insertion, so the
+	// rows of one value sit in a few row groups. It can change: the next
+	// compaction applies it. A partition takes it from its logical
+	// collection.
+	ClusterBy string `json:"cluster_by,omitempty" yaml:"cluster_by"`
+
 	BlobThreshold int64 `json:"blob_threshold,omitempty" yaml:"-"`
 
 	// Stream makes an append-only log with consumer groups (docs/dev/
@@ -504,6 +511,7 @@ func withDefaults(d Def, src Source) Def {
 
 	d.Indexes = normIndexes(d.Indexes)
 	d.Unique = normIndexes(d.Unique)
+	d.ClusterBy = normCluster(d.ClusterBy)
 	blindIndexes(&d)
 	d.OpsFromYAML = src == FromYAML && (d.Durability != Strict || d.Retention != "" || d.WALRetention != "" || d.PITR != "")
 
@@ -565,6 +573,10 @@ func merge(cur, decl Def, src Source) (Def, error) {
 	next.Indexes = normIndexes(append(slices.Clone(cur.Indexes), decl.Indexes...))
 	next.Unique = normIndexes(append(slices.Clone(cur.Unique), decl.Unique...))
 	blindIndexes(&next)
+
+	if decl.ClusterBy != "" {
+		next.ClusterBy = normCluster(decl.ClusterBy)
+	}
 
 	if decl.MaxLineSize != 0 {
 		next.MaxLineSize = decl.MaxLineSize
@@ -777,9 +789,59 @@ func validateDecl(d Def) error {
 		return fmt.Errorf("%w: partition_by must be day, week, month or year", ErrInvalid)
 	case d.PartitionBy != "" && len(d.Name) > 53:
 		return fmt.Errorf("%w: a partitioned name has at most 53 characters (the period is added)", ErrInvalid)
+	case d.ClusterBy != "" && (d.Write == Direct || d.Stream):
+		return fmt.Errorf("%w: cluster_by is for engine collections (it orders the compacted segments)", ErrInvalid)
+	case badCluster(d.ClusterBy) != nil:
+		return fmt.Errorf("%w: %v", ErrInvalid, badCluster(d.ClusterBy))
 	}
 
 	return validateDurations(d)
+}
+
+// ClusterFields are the fields of cluster_by, in order.
+func (d Def) ClusterFields() []string {
+	if d.ClusterBy == "" {
+		return nil
+	}
+
+	return strings.Split(d.ClusterBy, ",")
+}
+
+func normCluster(s string) string {
+	parts := strings.Split(s, ",")
+
+	for i, p := range parts {
+		parts[i] = strings.TrimSpace(p)
+	}
+
+	return strings.Trim(strings.Join(parts, ","), ",")
+}
+
+// badCluster checks cluster_by: 1 to 4 different fields, none empty and
+// none a system column but _id.
+func badCluster(s string) error {
+	if s == "" {
+		return nil
+	}
+
+	parts := strings.Split(normCluster(s), ",")
+
+	if len(parts) > 4 {
+		return fmt.Errorf("cluster_by %q: at most 4 fields", s)
+	}
+
+	for i, p := range parts {
+		switch {
+		case p == "" || strings.HasPrefix(p, "$") || strings.ContainsAny(p, " \t"):
+			return fmt.Errorf("cluster_by %q: bad field %q", s, p)
+		case strings.HasPrefix(p, "_") && p != "_id":
+			return fmt.Errorf("cluster_by %q: %s is a system field", s, p)
+		case slices.Contains(parts[:i], p):
+			return fmt.Errorf("cluster_by %q: %s is there twice", s, p)
+		}
+	}
+
+	return nil
 }
 
 // validateDurations checks ttl and retention, and that a declaration does

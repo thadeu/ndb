@@ -417,11 +417,14 @@ func (c *Collection) scanSegment(ctx context.Context, q *query.Query, s segSnap,
 	conds := q.Indexable()
 	q = visibleQuery(q, s, bounds)
 	sc := newSegScan(q, s.r, cur, hasCur)
+	inOrder := s.r.InsertionOrder()
 	countable := len(q.Sort) == 0 && !hasCur && !q.NeedsDoc()
 
-	// Rows come in insertion order: with no sort, once the top-k holds
-	// its rows no later row of the segment enters it, so a page that
-	// does not count its matches stops reading.
+	// Rows come in insertion order (but in a segment ordered by
+	// cluster_by): with no sort, once the top-k holds its rows no later
+	// row of the segment enters it, so a page that does not count its
+	// matches stops reading. In a segment ordered by cluster_by, a group
+	// whose lowest seq comes after the page is skipped instead (past).
 	pageOnly := len(q.Sort) == 0 && !q.Count && q.Per == nil
 	whole := !q.HasWhere() || s.exact
 	timeOnly := !whole && q.TimeOnly()
@@ -442,15 +445,23 @@ func (c *Collection) scanSegment(ctx context.Context, q *query.Query, s segSnap,
 		// Rows come in insertion order, so once the top-k is full no later
 		// row of this segment enters it: a group whose rows all match only
 		// adds its live rows to the total.
-		if countable && sc.top.full() && allVisible(s.r, gi, bounds) && (whole || timeOnly && timeCovered(q, s.r, gi, conds)) {
+		beyond := len(q.Sort) == 0 && sc.top.full() && (inOrder || past(s.r, gi, sc.top))
+
+		if countable && beyond && allVisible(s.r, gi, bounds) && (whole || timeOnly && timeCovered(q, s.r, gi, conds)) {
 			sc.p.total += liveIn(s.live, g)
 			sc.p.ex.RowGroupsSkipped++
 
 			continue
 		}
 
-		if pageOnly && sc.top.full() {
+		if pageOnly && beyond && inOrder {
 			break
+		}
+
+		if pageOnly && beyond {
+			sc.p.ex.RowGroupsSkipped++
+
+			continue
 		}
 
 		if err := prio.Step(ctx, int(g.Rows)); err != nil {
@@ -533,6 +544,14 @@ func (sc *segScan) index(path string) int {
 	sc.at[path] = len(sc.at)
 
 	return sc.at[path]
+}
+
+// past tells if no row of group gi can enter the full top of a page with no
+// sort: its lowest seq comes after the last row of the page.
+func past(r segment.Reader, gi int, top *topK) bool {
+	lo, _, ok := r.SeqRange(gi)
+
+	return ok && !top.wants(query.Pos{Seq: lo})
 }
 
 // rowState is one row of a read group. The raw document is fetched only when

@@ -180,7 +180,10 @@ type Collection struct {
 
 	scanWorkers int
 	groupLimit  atomic.Int64
-	docs        *docCache
+
+	// cluster is the fields of cluster_by (cluster.go).
+	cluster atomic.Pointer[[]string]
+	docs    *docCache
 
 	feed *engineFeed
 
@@ -285,6 +288,7 @@ func Open(cfg Config) (*Collection, error) {
 	}
 
 	c.SetGroupLimit(cfg.GroupLimit)
+	c.SetClusterBy(cfg.Def)
 
 	maxLine := int(cfg.Def.MaxLineSize)
 
@@ -858,7 +862,13 @@ func (s *Snapshot) Each(fn func(SnapshotDoc) error) error {
 
 	for i := range s.segs {
 		sources = append(sources, func(yield func(SnapshotDoc) bool) {
-			errs[i+1] = eachLive(s.segs[i:i+1], func(id string, e *entry) error {
+			each := eachLive
+
+			if !s.segs[i].r.InsertionOrder() {
+				each = eachLiveBySeq
+			}
+
+			errs[i+1] = each(s.segs[i:i+1], func(id string, e *entry) error {
 				if !yield(SnapshotDoc{ID: id, V: e.v, Seq: e.seq, e: e}) {
 					return errStopped
 				}

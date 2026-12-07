@@ -510,6 +510,10 @@ func (db *DB) attach(def catalog.Def) error {
 	if def.PartitionBy != "" {
 		db.encryptPartitions(def)
 
+		if err := db.clusterPartitions(def); err != nil {
+			return err
+		}
+
 		return nil // a logical collection: its partitions hold the data
 	}
 
@@ -522,6 +526,7 @@ func (db *DB) attach(def catalog.Def) error {
 
 		if col.eng != nil {
 			col.eng.SetEncrypted(def)
+			col.eng.SetClusterBy(def)
 		}
 
 		for _, f := range def.Indexes {
@@ -553,6 +558,28 @@ func (db *DB) encryptPartitions(def catalog.Def) {
 			}
 		}
 	}
+}
+
+// clusterPartitions gives the cluster_by of a logical collection to its
+// partitions: their definitions, and the open ones. The caller holds db.mu.
+func (db *DB) clusterPartitions(def catalog.Def) error {
+	for _, part := range db.cat.List() {
+		if part.PartitionOf != def.Name || part.ClusterBy == def.ClusterBy {
+			continue
+		}
+
+		part.ClusterBy = def.ClusterBy
+
+		if err := db.cat.Put(part); err != nil {
+			return err
+		}
+
+		if col, ok := db.cols[part.Name]; ok && col.eng != nil {
+			col.eng.SetClusterBy(part)
+		}
+	}
+
+	return nil
 }
 
 func (db *DB) open(def catalog.Def) (*Collection, error) {

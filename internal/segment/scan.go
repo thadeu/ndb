@@ -162,6 +162,62 @@ func (r *parquetReader) Zone(group int, path string) (Zone, bool) {
 	return z, ok
 }
 
+// SeqRange reads the bounds of _seq in one row group, from its column
+// index, and keeps them. lo is a lower bound: the tombstones at the start
+// of a segment hold seq 0.
+func (r *parquetReader) SeqRange(group int) (lo, hi uint64, ok bool) {
+	if s, ok := r.seqs.Load(group); ok {
+		sr := s.(seqRange)
+
+		return sr.lo, sr.hi, sr.ok
+	}
+
+	sr := r.readSeqRange(group)
+	r.seqs.Store(group, sr)
+
+	return sr.lo, sr.hi, sr.ok
+}
+
+type seqRange struct {
+	lo, hi uint64
+	ok     bool
+}
+
+func (r *parquetReader) readSeqRange(group int) seqRange {
+	rgs := r.file.RowGroups()
+
+	if group < 0 || group >= len(rgs) {
+		return seqRange{}
+	}
+
+	idx, err := rgs[group].ColumnChunks()[r.cols.seq].ColumnIndex()
+	if err != nil || idx.NumPages() == 0 {
+		return seqRange{}
+	}
+
+	var out seqRange
+
+	for p := range idx.NumPages() {
+		if idx.NullPage(p) {
+			continue
+		}
+
+		lo, hi := uint64(idx.MinValue(p).Int64()), uint64(idx.MaxValue(p).Int64())
+
+		if !out.ok || lo < out.lo {
+			out.lo = lo
+		}
+
+		if !out.ok || hi > out.hi {
+			out.hi = hi
+		}
+
+		out.ok = true
+	}
+
+	return out
+}
+
 // readZone reads the column index of one chunk. It is read on first use
 // (the file opens without its page index) and kept by Zone: the chunks that
 // parquet-go gives are copies, so its own cache does not last.

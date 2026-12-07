@@ -27,10 +27,11 @@ Creates the collection, or merges the definition into it (`ensure_collection`). 
 | `max_line_size` | bytes | 1 MiB | the largest request body (`413 request_too_large`) and document: in engine mode, a write that makes a stored document larger (an update) is `413 line_too_large`; the WAL line has room for its record around the document. In direct mode, a longer line goes to quarantine |
 | `blob_threshold` | bytes | none | a string field longer than this goes to the blob store |
 | `partition_by` | string | none | `day`, `week`, `month` or `year`: a [partitioned collection](#partitioned-collections); needs `time` |
+| `cluster_by` | string | none | 1 to 4 fields, such as `"tenant_id,issued_at"`: a compaction orders the rows by them, so the rows of one tenant sit together. See [Clustered segments](#clustered-segments-cluster_by). Engine mode |
 | `pitr` | string | daemon `pitr` (`1d`) | engine mode: the [PITR](../pitr.md) window, `off` or a duration up to `7d` |
 | `stream` | bool | `false` | make a [stream](streams.md) (engine mode, no `unique`, `partition_by`, `ttl` or `expires_field`); set only at creation |
 
-**Merge rules:** `indexes` and `unique` are united; a key that is set (`write`, `path`, `time`, `ttl`, `expires_field`) cannot change: a different value is `409 catalog_conflict`, and a key that is not set yet can be added; `partition_by` is set only at creation (`409 catalog_conflict` on a collection that exists); `partition_of` is set by ndb on each partition and is not a key of `PUT` (`400 invalid_request`); the key `id` is `400 catalog_invalid` (the key is always `_id`); `"stream": true` on a collection that is not a stream is `400 not_a_stream`; `ndb.yml` wins for `durability`, `retention`, `wal_retention` and `pitr`. See [Collection keys](../configuration.md#collection-keys).
+**Merge rules:** `indexes` and `unique` are united; a key that is set (`write`, `path`, `time`, `ttl`, `expires_field`) cannot change: a different value is `409 catalog_conflict`, and a key that is not set yet can be added; `partition_by` is set only at creation (`409 catalog_conflict` on a collection that exists); `cluster_by` can change, and the next compaction applies it; `partition_of` is set by ndb on each partition and is not a key of `PUT` (`400 invalid_request`); the key `id` is `400 catalog_invalid` (the key is always `_id`); `"stream": true` on a collection that is not a stream is `400 not_a_stream`; `ndb.yml` wins for `durability`, `retention`, `wal_retention` and `pitr`. See [Collection keys](../configuration.md#collection-keys).
 
 **Answer:** `{"definition":{...},"indexes":[{"field","state","done","total"}]}`: the final definition and the state of each index (`building` or `ready`).
 
@@ -299,6 +300,28 @@ const report = await calls.compact()
 ```
 
 :::
+
+## Clustered segments (`cluster_by`)
+
+A seal writes the rows in insertion order. In a collection of many tenants, the rows of one tenant are then in every row group: a dashboard of one tenant with 400 notes a month opens about 150 row groups of 1024 rows to read them. With `cluster_by`, a compaction writes the rows ordered by its fields, then by insertion:
+
+```bash
+curl --unix-socket /run/ndb/ndb.sock -X PUT http://ndb/notes -d '{"cluster_by":"tenant_id,issued_at"}'
+curl --unix-socket /run/ndb/ndb.sock -X POST http://ndb/notes-2026-11/_compact
+```
+
+The rows of one tenant then sit in one or two row groups, and the zone maps of `tenant_id` skip the others. On 2 million notes of 200 tenants in 13 monthly partitions, 1 CPU:
+
+| Query | Rows read | Insertion order | `cluster_by: tenant_id,issued_at` |
+|---|---|---|---|
+| dashboard of one tenant, 12 months (group by month, sums, distinct customers) | 4 868 | 400 ms, 1 784 row groups | 3 ms, 17 row groups |
+| `$unwind` of the tags of one big tenant | 29 981 | 390 ms | 13 ms |
+| page with no `sort` and no filter, `limit 50` | 50 | 2 ms | 100 ms |
+
+- **Answers do not change.** A segment ordered by `cluster_by` is marked as such. The reads that rely on insertion order (a page with no `sort`, a backup, a replica) read it in insertion order: a page with no `sort` skips only the row groups whose lowest position comes after the page, so it reads more than in a segment in insertion order. Sort the lists of an app (`"sort":{"issued_at":-1}` with an index), which reads in index order.
+- **The compaction does it.** `cluster_by` changes nothing until the next compaction: the sealer compacts small segments in the background, and `POST /{coll}/_compact` rewrites a collection (on a partitioned collection, call each partition). The compaction reads the columns of the fields to order the rows: on 2 million notes it took 151 s instead of 63 s. The segments were 4% smaller.
+- **Partitions** take `cluster_by` from their logical collection, also when it is declared later.
+- The value of an array field is its first element. A missing field sorts first.
 
 ## `GET /{coll}/_quarantine`
 

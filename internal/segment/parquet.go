@@ -32,6 +32,11 @@ const pageStep = 8
 // as JSON (Column). Readers look columns up by name through it.
 const columnsKey = "ndb.columns"
 
+// orderKey is the file metadata key set to "cluster" when the rows are not
+// in insertion order (a compaction by cluster_by). A file without it is in
+// insertion order.
+const orderKey = "ndb.order"
+
 // metaColumns are written for every segment, before the document columns.
 var metaColumns = []Column{
 	{Name: "_id", Type: "string"},
@@ -100,6 +105,11 @@ func encodeTo(w io.Writer, rows Rows, indexed []string) (Info, error) {
 
 	batch := make([]parquet.Row, 0, rowGroupRows)
 
+	var (
+		lastSeq  uint64
+		reorders bool
+	)
+
 	// The writer checks the page size after each call, so rows go in steps
 	// of pageStep: a page of _raw can end every few documents.
 	flush := func() error {
@@ -115,6 +125,11 @@ func encodeTo(w io.Writer, rows Rows, indexed []string) (Info, error) {
 	}
 
 	err = rows(func(r Row) error {
+		if !r.Del {
+			reorders = reorders || r.Seq < lastSeq
+			lastSeq = r.Seq
+		}
+
 		cells, err := cellsOf(r)
 		if err != nil {
 			return err
@@ -134,6 +149,10 @@ func encodeTo(w io.Writer, rows Rows, indexed []string) (Info, error) {
 
 	if err := flush(); err != nil {
 		return Info{}, err
+	}
+
+	if reorders {
+		pw.SetKeyValueMetadata(orderKey, "cluster")
 	}
 
 	return info, pw.Close()
@@ -336,7 +355,11 @@ func restValue(rest map[string]json.RawMessage, idx int) parquet.Value {
 }
 
 type parquetReader struct {
-	file    *parquet.File
+	file *parquet.File
+
+	// clustered is set when the rows are not in insertion order.
+	clustered bool
+
 	cols    readCols
 	starts  []int
 	n       int
@@ -347,6 +370,10 @@ type parquetReader struct {
 	// chunk read so far (chunkKey -> zoneCached, *memBloom).
 	zones  sync.Map
 	blooms sync.Map
+
+	// seqs keeps the seq range of each row group read so far (group ->
+	// seqRange).
+	seqs sync.Map
 
 	// pages keeps the first rows of the _raw pages of each group read so
 	// far (group -> []int).
@@ -372,7 +399,8 @@ func decode(ra io.ReaderAt, size int64) (*parquetReader, error) {
 		return nil, err
 	}
 
-	r := &parquetReader{file: f, cols: cols, columns: readColumns(f)}
+	order, _ := f.Lookup(orderKey)
+	r := &parquetReader{file: f, cols: cols, columns: readColumns(f), clustered: order == "cluster"}
 
 	for _, rg := range f.RowGroups() {
 		r.starts = append(r.starts, r.n)
@@ -400,6 +428,12 @@ func leafIndexes(s *parquet.Schema) (readCols, error) {
 	}
 
 	return out, nil
+}
+
+// InsertionOrder tells if the rows are in insertion order: true but for a
+// segment a compaction ordered by cluster_by.
+func (r *parquetReader) InsertionOrder() bool {
+	return !r.clustered
 }
 
 func (r *parquetReader) Len() int {

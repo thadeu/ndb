@@ -140,6 +140,7 @@ Every collection has `_id`, the primary key. It is not configurable.
 | `max_line_size` | largest line or request body. Default 1 MiB, maximum 16 MiB. |
 | `blob_threshold` | engine mode: string values over this size go to the blob store. Default off. |
 | `pitr` | engine mode: the [PITR](pitr.md) window of this collection (`off`, `6h`, at most `7d`). Default: the daemon `pitr`. A partition uses the window of its logical collection. |
+| `cluster_by` | 1 to 4 fields (`tenant_id,issued_at`): a compaction orders the rows by them, so the rows of one tenant sit in a few row groups. It can change; the next compaction applies it. See [Clustered segments](http/collections.md#clustered-segments-cluster_by). |
 | `partition_by` | `day`, `week`, `month` or `year`: split the collection into one partition per period of `time` (`calls-2026-11`); with `retention`, old partitions are dropped whole. See [Partitioned collections](http/collections.md#partitioned-collections). |
 
 Durations use Go syntax (`90m`, `1h30m`) plus `d` and `w` (`24h`, `30d`, `2w`).
