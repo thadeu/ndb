@@ -1181,6 +1181,7 @@ All errors inherit from `Ndb::Error`, which has `code` (the daemon code) and `st
 |---|---|
 | `Unauthorized` | `unauthorized` |
 | `NotReady` | `not_ready` |
+| `Overloaded` | `overloaded` |
 | `NotFound` | `not_found` |
 | `UnknownCollection` | `unknown_collection` |
 | `InvalidUpdate` and its subclasses | `unknown_operator`, `no_update`, `conflicting_update`, `invalid_field`, `unindexed_many`, `empty_filter` |

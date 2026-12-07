@@ -69,6 +69,7 @@ The SDKs turn each code into a typed error: Go `ndb.ErrUnknownCollection` (`erro
 | `canceled` | 499 | The client left before the answer (logs and metrics only). |
 | `internal` | 500 | A bug or a disk error. The message stays in the daemon log. |
 | `not_ready` | 503 | The daemon is recovering. Retry. |
+| `overloaded` | 503 | Every slot of the lane of the request (`max_reads` for find, count and aggregate; `max_writes` for the writes) stayed busy for `queue_wait`. Nothing ran. Retry after `Retry-After` seconds. |
 | `owner_unavailable` | 503 | A write on a [copy](../replication.md) goes to the owner, and the owner does not answer. Reads still work on the copy. Retry. |
 | `closed`, `stopping` | 503 | The daemon is shutting down. Retry on another daemon or later. |
 | `watch_lagged` | (stream) | The consumer was too slow. Reconnect: it resumes after the last ack. |

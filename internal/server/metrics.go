@@ -104,6 +104,7 @@ func (s *Server) metricsPage(w http.ResponseWriter, _ *http.Request) {
 
 	writeStreamMetrics(w, s.streams.Metrics())
 	s.writeReplicationMetrics(w)
+	s.writeLaneMetrics(w)
 }
 
 // replicationStates are the values of ndb_replication_state.

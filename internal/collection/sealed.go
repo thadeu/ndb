@@ -70,6 +70,23 @@ func (b bitset) orLive(o, live bitset) {
 
 func (b bitset) clone() bitset { return append(bitset(nil), b...) }
 
+// each yields the set bits in order.
+func (b bitset) each() func(yield func(int) bool) {
+	return func(yield func(int) bool) {
+		for w, word := range b {
+			for word != 0 {
+				bit := bits.TrailingZeros64(word)
+
+				if !yield(w<<6 + bit) {
+					return
+				}
+
+				word &= word - 1
+			}
+		}
+	}
+}
+
 func (b bitset) bytes() []byte {
 	out := make([]byte, 8*len(b))
 

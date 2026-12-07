@@ -10,10 +10,24 @@ import (
 	"sync"
 
 	"github.com/parquet-go/parquet-go"
+	"github.com/parquet-go/parquet-go/compress"
+	"github.com/parquet-go/parquet-go/compress/snappy"
 	"github.com/parquet-go/parquet-go/compress/zstd"
 )
 
 const rowGroupRows = 1024
+
+// PageBufferBytes is the size of a page of a column. The _raw column holds
+// the documents, so a small page lets a get decode a few documents and not
+// the 1024 of its row group; the other columns of a row group mostly fit in
+// one page. Measured on fake NFS-e notes of 936 bytes (BenchmarkRawPages),
+// with RawCodec: a get with a cold cache went from 179 µs (zstd, pages of
+// 256 KiB) to 16 µs, a read of every row in order from 13.9 ms to 7.6 ms,
+// and the segment from 286 to 484 bytes per document.
+var PageBufferBytes = 32 << 10
+
+// pageStep is how many rows go to the parquet writer in one call.
+const pageStep = 8
 
 // columnsKey is the file metadata key that holds the columns of the segment
 // as JSON (Column). Readers look columns up by name through it.
@@ -80,17 +94,25 @@ func encodeTo(w io.Writer, rows Rows, indexed []string) (Info, error) {
 	pw := parquet.NewWriter(w, schema,
 		parquet.Compression(&zstd.Codec{}),
 		parquet.MaxRowsPerRowGroup(rowGroupRows),
+		parquet.PageBufferSize(PageBufferBytes),
 		parquet.BloomFilters(bloomFilters(schema, indexed)...),
 		parquet.KeyValueMetadata(columnsKey, string(meta)),
 	)
 
 	batch := make([]parquet.Row, 0, rowGroupRows)
 
+	// The writer checks the page size after each call, so rows go in steps
+	// of pageStep: a page of _raw can end every few documents.
 	flush := func() error {
-		_, err := pw.WriteRows(batch)
+		for lo := 0; lo < len(batch); lo += pageStep {
+			if _, err := pw.WriteRows(batch[lo:min(lo+pageStep, len(batch))]); err != nil {
+				return err
+			}
+		}
+
 		batch = batch[:0]
 
-		return err
+		return nil
 	}
 
 	err = rows(func(r Row) error {
@@ -128,6 +150,20 @@ func describe(columns []column) []Column {
 	return out
 }
 
+// RawCodec compresses the _raw column; nil is the codec of the file (zstd).
+// Snappy decompresses several times faster than zstd: a document costs
+// less CPU and more disk. Segments written with another codec stay readable
+// (the codec is in the file, per column chunk).
+var RawCodec compress.Codec = &snappy.Codec{}
+
+func rawNode() parquet.Node {
+	if RawCodec == nil {
+		return parquet.String()
+	}
+
+	return parquet.Compressed(parquet.String(), RawCodec)
+}
+
 func buildSchema(columns []column) *parquet.Schema {
 	group := parquet.Group{
 		"_id":   parquet.String(),
@@ -135,7 +171,7 @@ func buildSchema(columns []column) *parquet.Schema {
 		"_seq":  parquet.Int(64),
 		"_tx":   parquet.Int(64),
 		"_del":  parquet.Leaf(parquet.BooleanType),
-		"_raw":  parquet.String(),
+		"_raw":  rawNode(),
 		"_rest": parquet.Optional(parquet.String()),
 	}
 
@@ -305,6 +341,10 @@ type parquetReader struct {
 	// chunk read so far (chunkKey -> zoneCached, *memBloom).
 	zones  sync.Map
 	blooms sync.Map
+
+	// pages keeps the first rows of the _raw pages of each group read so
+	// far (group -> []int).
+	pages sync.Map
 }
 
 type readCols struct {
@@ -523,29 +563,105 @@ func columnValues(chunk parquet.ColumnChunk) ([]parquet.Value, error) {
 	}
 }
 
-// Raw returns the _raw value of one row. The row group that holds it is kept
-// decoded in the cache of the daemon (groupcache.go), so reads of rows near
-// each other cost one decode per group, even from many queries at once.
+// Raw returns the _raw value of one row. Only the page of the _raw column
+// that holds the row is decoded (a page holds a few documents, see
+// PageBufferBytes), and it is kept in the cache of the daemon
+// (groupcache.go): a get decodes one small page, and reads of rows near each
+// other cost one decode per page, even from many queries at once.
 func (r *parquetReader) Raw(row int) ([]byte, error) {
 	if row < 0 || row >= r.n {
 		return nil, fmt.Errorf("segment: row %d out of range", row)
 	}
 
 	g := sort.Search(len(r.starts), func(j int) bool { return r.starts[j] > row }) - 1
-	k := groupKey{r, g}
+	at := row - r.starts[g]
+	starts := r.pageStarts(g)
+	first := starts[sort.Search(len(starts), func(j int) bool { return starts[j] > at })-1]
+	k := groupKey{r, g, first}
 
 	raws, ok := groups.get(k)
 	if !ok {
 		var err error
 
-		if raws, err = r.readGroup(g); err != nil {
+		if raws, err = r.readPage(g, first, starts); err != nil {
 			return nil, err
 		}
 
 		groups.put(k, raws)
 	}
 
-	return raws[row-r.starts[g]], nil
+	return raws[at-first], nil
+}
+
+// pageStarts are the first rows of the pages of the _raw column of group g,
+// from the offset index of the chunk, read once per group. A chunk with no
+// offset index is one page.
+func (r *parquetReader) pageStarts(g int) []int {
+	if v, ok := r.pages.Load(g); ok {
+		return v.([]int)
+	}
+
+	starts := []int{0}
+	chunk := r.file.RowGroups()[g].ColumnChunks()[r.cols.raw]
+
+	if fc, ok := chunk.(*parquet.FileColumnChunk); ok {
+		idx, err := fc.OffsetIndex()
+
+		if err == nil && idx.NumPages() > 1 {
+			starts = make([]int, idx.NumPages())
+
+			for p := range starts {
+				starts[p] = int(idx.FirstRowIndex(p))
+			}
+		}
+	}
+
+	r.pages.Store(g, starts)
+
+	return starts
+}
+
+// readPage decodes the page of the _raw column of group g that starts at
+// row first (of the group). Only that page is read and decompressed.
+func (r *parquetReader) readPage(g, first int, starts []int) ([][]byte, error) {
+	if len(starts) == 1 {
+		return r.readGroup(g)
+	}
+
+	pages := r.file.RowGroups()[g].ColumnChunks()[r.cols.raw].Pages()
+
+	defer pages.Close()
+
+	if err := pages.SeekToRow(int64(first)); err != nil {
+		return nil, err
+	}
+
+	page, err := pages.ReadPage()
+	if err != nil {
+		return nil, err
+	}
+
+	defer parquet.Release(page)
+
+	out := make([][]byte, 0, page.NumRows())
+	buf := make([]parquet.Value, min(page.NumValues(), 256))
+	vr := page.Values()
+
+	for {
+		n, err := vr.ReadValues(buf)
+
+		for _, v := range buf[:n] {
+			out = append(out, bytes.Clone(v.ByteArray()))
+		}
+
+		if errors.Is(err, io.EOF) {
+			return out, nil
+		}
+
+		if err != nil {
+			return nil, err
+		}
+	}
 }
 
 // readGroup decodes the _raw column of one row group. Only that column is

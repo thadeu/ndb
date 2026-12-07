@@ -46,6 +46,13 @@ type Security struct {
 	// limit).
 	MaxWatches int
 
+	// MaxReads and MaxWrites are the queries and the writes that run at
+	// once (0: 4 and 16 per CPU). A request waits up to QueueWait for a
+	// slot, then gets 503 overloaded (work.go).
+	MaxReads  int
+	MaxWrites int
+	QueueWait time.Duration
+
 	// BackupTCP lets POST /_backup answer over TCP too, when the daemon has
 	// a token (backup_tcp, NDB_BACKUP_TCP=1). For a host that reaches the
 	// daemon only by the network, such as a managed host.
@@ -61,7 +68,7 @@ const (
 
 // DefaultSecurity has no CORS origin, no extra host and the default lockout.
 func DefaultSecurity() Security {
-	return Security{AuthFailures: DefaultAuthFailures, AuthWindow: DefaultAuthWindow, AuthLockout: DefaultAuthLockout}
+	return Security{AuthFailures: DefaultAuthFailures, AuthWindow: DefaultAuthWindow, AuthLockout: DefaultAuthLockout, QueueWait: DefaultQueueWait}
 }
 
 // SetSecurity sets the browser guards and the limits. Call it before Serve.
@@ -69,8 +76,13 @@ func (s *Server) SetSecurity(sec Security) {
 	sec.CORSOrigins = lowerAll(sec.CORSOrigins, "/")
 	sec.AllowedHosts = lowerAll(sec.AllowedHosts, "")
 
+	if sec.QueueWait <= 0 {
+		sec.QueueWait = DefaultQueueWait
+	}
+
 	s.sec = sec
 	s.fails = newFailLimiter(sec.AuthFailures, sec.AuthWindow, sec.AuthLockout, failLimiterCap)
+	s.lanes.Store(newLanes(sec))
 }
 
 func lowerAll(list []string, cut string) []string {

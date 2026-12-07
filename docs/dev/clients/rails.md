@@ -1361,6 +1361,7 @@ The transport and daemon errors are defined by the gem `ndb`. They all live in t
 |---|---|
 | `Unauthorized` | `unauthorized` |
 | `NotReady` | `not_ready` |
+| `Overloaded` | `overloaded` |
 | `NotFound` | `not_found` |
 | `UnknownCollection` | `unknown_collection` |
 | `StaleObjectError` | `stale_object` (raised by the gem, not sent by the daemon) |

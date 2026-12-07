@@ -313,6 +313,55 @@ func (k *Keys) Range(lo, hi []byte, loIncl, hiIncl bool, fn func(KeyEntry) bool)
 	return nil
 }
 
+// RangeDesc is Range in reverse key order: fn gets every entry with lo ≤
+// key ≤ hi (bounds by incl), from the largest key down, until it returns
+// false. A nil bound is open.
+func (k *Keys) RangeDesc(lo, hi []byte, loIncl, hiIncl bool, fn func(KeyEntry) bool) error {
+	if k.count == 0 {
+		return nil
+	}
+
+	block := len(k.offsets) - 1
+
+	if hi != nil {
+		// The first block whose first key is > hi holds no key ≤ hi.
+		block = sort.Search(len(k.firsts), func(i int) bool { return bytes.Compare(k.firsts[i], hi) > 0 }) - 1
+	}
+
+	for ; block >= 0; block-- {
+		entries, err := k.block(block)
+		if err != nil {
+			return err
+		}
+
+		for i := len(entries) - 1; i >= 0; i-- {
+			e := entries[i]
+
+			if hi != nil {
+				c := bytes.Compare(e.Key, hi)
+
+				if c > 0 || (c == 0 && !hiIncl) {
+					continue
+				}
+			}
+
+			if lo != nil {
+				c := bytes.Compare(e.Key, lo)
+
+				if c < 0 || (c == 0 && !loIncl) {
+					return nil
+				}
+			}
+
+			if !fn(e) {
+				return nil
+			}
+		}
+	}
+
+	return nil
+}
+
 // block reads and decodes one block of entries.
 func (k *Keys) block(i int) ([]KeyEntry, error) {
 	from := k.offsets[i]

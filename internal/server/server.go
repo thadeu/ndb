@@ -62,6 +62,9 @@ type Server struct {
 	fails   *failLimiter
 	watches atomic.Int64
 
+	// lanes limit the queries and the writes that run at once (work.go).
+	lanes atomic.Pointer[lanes]
+
 	// repl is the replication state (replication.go).
 	repl replicationState
 }
@@ -172,23 +175,23 @@ func (s *Server) routes() http.Handler {
 			"_restore":         {{"POST", s.ready(s.restore)}},
 			"_pitr":            {{"GET", s.ready(s.pitr)}},
 			"_quarantine":      {{"GET", s.ready(s.quarantine)}},
-			"_doc":             {{"POST", s.ready(notOnStream(s.insertOne))}},
-			"_bulk":            {{"POST", s.ready(notOnStream(s.bulk))}},
-			"_doc/{}":          {{"GET", s.ready(s.get)}, {"DELETE", s.ready(s.removeID)}},
-			"_update/{}":       {{"POST", s.ready(notOnStream(s.updateID))}},
+			"_doc":             {{"POST", s.ready(s.writing(notOnStream(s.insertOne)))}},
+			"_bulk":            {{"POST", s.ready(s.writing(notOnStream(s.bulk)))}},
+			"_doc/{}":          {{"GET", s.ready(s.get)}, {"DELETE", s.ready(s.writing(s.removeID))}},
+			"_update/{}":       {{"POST", s.ready(s.writing(notOnStream(s.updateID)))}},
 			"_expire/{}":       {{"POST", s.ready(notOnStream(s.expire))}},
 			"_persist/{}":      {{"POST", s.ready(notOnStream(s.persist))}},
 			"_lock/{}":         {{"POST", s.ready(notOnStream(s.lock))}},
 			"_unlock/{}":       {{"POST", s.ready(notOnStream(s.unlock))}},
 			"_lock":            {{"POST", s.ready(notOnStream(s.lock))}},
 			"_unlock":          {{"POST", s.ready(notOnStream(s.unlock))}},
-			"_tx":              {{"POST", s.ready(notOnStream(s.tx))}},
+			"_tx":              {{"POST", s.ready(s.writing(notOnStream(s.tx)))}},
 			"_ttl/{}":          {{"GET", s.ready(s.ttl)}},
-			"_search":          {{"POST", s.readyOr(s.find, s.findPattern)}},
-			"_count":           {{"POST", s.readyOr(s.countDocs, s.countPattern)}},
-			"_aggregate":       {{"POST", s.readyOr(s.aggregate, s.aggregatePattern)}},
-			"_update_by_query": {{"POST", s.ready(notOnStream(s.update))}},
-			"_delete_by_query": {{"POST", s.ready(notOnStream(s.remove))}},
+			"_search":          {{"POST", s.readyOr(s.reading(s.find), s.reading(s.findPattern))}},
+			"_count":           {{"POST", s.readyOr(s.reading(s.countDocs), s.reading(s.countPattern))}},
+			"_aggregate":       {{"POST", s.readyOr(s.reading(s.aggregate), s.reading(s.aggregatePattern))}},
+			"_update_by_query": {{"POST", s.ready(s.writing(notOnStream(s.update)))}},
+			"_delete_by_query": {{"POST", s.ready(s.writing(notOnStream(s.remove)))}},
 			"_watch":           {{"POST", s.ready(s.watch)}},
 			"_ack":             {{"POST", s.ready(s.ack)}},
 		},

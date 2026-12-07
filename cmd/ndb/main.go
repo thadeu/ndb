@@ -82,6 +82,8 @@ func run(args []string) error {
 
 	maxConns := fl.Int("max-conns", 0, "most open TCP connections (0 = no limit; overrides max_conns)")
 	maxWatches := fl.Int("max-watches", 0, "most open _watch streams (0 = no limit; overrides max_watches)")
+	maxReads := fl.Int("max-reads", 0, "queries that run at once (0 = 4 per CPU; overrides max_reads)")
+	maxWrites := fl.Int("max-writes", 0, "writes that run at once (0 = 16 per CPU; overrides max_writes)")
 
 	if err := fl.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -144,8 +146,16 @@ func run(args []string) error {
 		cfg.MaxWatches = *maxWatches
 	}
 
-	if cfg.MaxConns < 0 || cfg.MaxWatches < 0 {
-		return errors.New("-max-conns and -max-watches must be zero or more")
+	if set["max-reads"] {
+		cfg.MaxReads = *maxReads
+	}
+
+	if set["max-writes"] {
+		cfg.MaxWrites = *maxWrites
+	}
+
+	if cfg.MaxConns < 0 || cfg.MaxWatches < 0 || cfg.MaxReads < 0 || cfg.MaxWrites < 0 {
+		return errors.New("-max-conns, -max-watches, -max-reads and -max-writes must be zero or more")
 	}
 
 	if os.Getenv("NDB_BACKUP_TCP") == "1" {
@@ -240,6 +250,9 @@ func security(cfg config.Config) server.Security {
 		AuthWindow:   cfg.AuthWindow,
 		AuthLockout:  cfg.AuthLockout,
 		MaxWatches:   cfg.MaxWatches,
+		MaxReads:     cfg.MaxReads,
+		MaxWrites:    cfg.MaxWrites,
+		QueueWait:    cfg.QueueWait,
 		BackupTCP:    cfg.BackupTCP,
 	}
 }
@@ -378,7 +391,7 @@ func serve(ctx context.Context, cfg config.Config, token string, lg *logging.Log
 	}
 
 	log.Info("listening", "unix", cfg.Listen.Unix, "tcp", cfg.Listen.TCP, "token_file", token != "", "scoped_tokens", len(scoped),
-		"cors_origins", len(cfg.CORSOrigins), "allowed_hosts", len(cfg.AllowedHosts), "max_conns", cfg.MaxConns, "max_watches", cfg.MaxWatches)
+		"cors_origins", len(cfg.CORSOrigins), "allowed_hosts", len(cfg.AllowedHosts), "max_conns", cfg.MaxConns, "max_watches", cfg.MaxWatches, "max_reads", cfg.MaxReads, "max_writes", cfg.MaxWrites, "queue_wait", cfg.QueueWait.String())
 
 	began := time.Now()
 
