@@ -920,13 +920,13 @@ class StreamTest < Minitest::Test
       claim_idle: nil,
       retry: [0.05],
       due_every: 0.02,
-      max_age: 0.3,
+      max_age: 1,
       dead_letter: dead_name,
       on_error: ->(error) { poisoned << error if error.is_a?(Ndb::PoisonMessage) }
     ) do |_entry, n|
       runs << n
 
-      sleep 0.4
+      sleep 1.1
 
       raise "boom"
     end

@@ -744,10 +744,11 @@ describe('stream delayed retry', () => {
     const reasons: string[] = []
 
     // The old entry does not run; the fresh one fails once it is too old.
+    // maxAgeMs leaves the worker a second to start under a loaded run.
     const handler = async (e: Entry<Order>) => {
       ran.push(e.doc.order)
 
-      await new Promise((r) => setTimeout(r, 400))
+      await new Promise((r) => setTimeout(r, 1100))
 
       throw new Error('boom')
     }
@@ -757,7 +758,7 @@ describe('stream delayed retry', () => {
       claimIdleMs: -1,
       retry: [100],
       dueEveryMs: 50,
-      maxAgeMs: 300,
+      maxAgeMs: 1000,
       deadLetter: deadName,
       signal: ctl.signal,
       onError: (err) => {
