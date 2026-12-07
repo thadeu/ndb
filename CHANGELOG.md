@@ -6,8 +6,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
-## [1.34.0] - 2026-12-04
-
 ### Added
 
 - **Sorted pages read in index order (Top-N).** A search with a `limit` whose first `sort` field is `_id`, an indexed field, or the field after the equality fields of a compound index (`"tenant_id,issued_at"` for `tenant_id = x, sort issued_at -1`) reads each segment in index order and stops at the end of the page. Each page of an `after` cursor costs the same. On 536k notes and 1 vCPU, the console list (50 rows of one tenant, newest first) went from 240 ms to 4 ms, and 16 clients from 4 to 222 lists/s. A cursor walk of 20 pages of 1000 went from 41 s to 0.5 s. `explain` shows the index in `ordered`. Answers are the same as before.
@@ -16,6 +14,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Changed
 
 - **A get by `_id` reads one page of the segment, not a row group.** The `_raw` column is written in Snappy pages of about 32 KiB, so a get decodes about 32 KiB instead of about 1 MB. On 1 vCPU: 14 400 gets/s from one client (was 940), 25 000/s from 16 (was 994). New segments are about 18% larger. Older segments are read as they are; compaction rewrites them.
+
+## [1.34.0] - 2026-12-04
+
+### Added
 
 - **`last()` in every client.** `last()` (Go `Last(ctx)`, Ruby `last`) gives the last row of a query: the sort is turned around and one row is read. With no sort, the order is `_id`. With a limit, a skip or a cursor, it is the last row of that window. Rails had `last` already.
 - **`@ndbcorp/offline`: a query built step by step,** with the names of `@thadeu/ndb`: `todos.query({ done: false }).sort({ at: -1 }).limit(20)`, then `await`, `all()`, `first()`, `last()`, `count()` or `each()` (`for await`, page by page). Also `not`, `or`, `skip`, `page`, `after` with `nextCursor`, and `fields`. The Dexie page maps `toArray`, `first`, `last` and `each` to them.
