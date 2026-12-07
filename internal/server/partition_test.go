@@ -294,3 +294,58 @@ func TestPartitionReadsInTimeOrderStopEarly(t *testing.T) {
 		t.Fatalf("count page = %d rows", len(rows))
 	}
 }
+
+// A page with no sort reads the partitions in name order and stops when it
+// is full; a cursor walk still gives every match once, in order.
+func TestPartitionPageWithNoSortStopsAtTheFirstPartitionsThatFillIt(t *testing.T) {
+	h, _ := seedYear(t)
+
+	ex := explainOf(t, h, "/calls/_search", `{"query":{"status":"failed"},"limit":2,"explain":true}`)
+
+	if ex["collections"] != float64(1) || ex["collections_skipped"] != float64(11) {
+		t.Fatalf("a page of 2 failed calls read %v partitions and skipped %v, want 1 and 11", ex["collections"], ex["collections_skipped"])
+	}
+
+	var (
+		got   []string
+		after string
+	)
+
+	for range 20 {
+		body := `{"query":{"status":"failed"},"limit":25}`
+
+		if after != "" {
+			body = `{"query":{"status":"failed"},"limit":25,"after":"` + after + `"}`
+		}
+
+		rec := call(h, "POST", "/calls/_search", body)
+
+		expectStatus(t, rec, http.StatusOK)
+
+		for line := range strings.Lines(rec.Body.String()) {
+			var doc struct {
+				ID string `json:"_id"`
+			}
+
+			if err := json.Unmarshal([]byte(line), &doc); err != nil {
+				t.Fatal(err)
+			}
+
+			got = append(got, doc.ID)
+		}
+
+		if after = rec.Header().Get("X-Ndb-Next"); after == "" {
+			break
+		}
+	}
+
+	var want []string
+
+	for i := 2; i < 360; i += 3 {
+		want = append(want, fmt.Sprintf("d%03d", i))
+	}
+
+	if !slices.Equal(got, want) {
+		t.Fatalf("walk gave %d calls:\n%v\nwant %d:\n%v", len(got), got, len(want), want)
+	}
+}

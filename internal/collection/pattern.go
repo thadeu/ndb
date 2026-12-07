@@ -100,9 +100,14 @@ func FindMany(ctx context.Context, pattern string, cols []Named, body []byte) (P
 
 	var parts []part
 
-	if order := timeOrder(q, cols, read, spans, after, afterIn != ""); order != nil {
+	order := timeOrder(q, cols, read, spans, after, afterIn != "")
+
+	switch {
+	case order != nil:
 		parts, read, err = readInTimeOrder(q, order, spans, readOne, &ex)
-	} else {
+	case len(q.Sort) == 0 && !q.Count && q.Per == nil && q.Limit > 0:
+		parts, read, err = readInNameOrder(q, read, readOne, &ex)
+	default:
 		parts, err = runPool(ctx, readWorkers(), len(read), func(k int) (part, error) { return readOne(read[k]) })
 	}
 
@@ -553,6 +558,38 @@ func timeOrder(q *query.Query, cols []Named, read []int, spans []colSpan, after 
 // that sorts before its last row: a page of the newest calls reads the
 // newest partitions only. A row whose key is not a time turns the stop
 // off. It gives the parts and the collections read.
+// readInNameOrder reads a page with no sort: its order is the collection
+// name, then insertion, so the collections are read one after the other,
+// in name order, until the page is full. A scan with no index then stops
+// in the first collections that hold matches, not in each one.
+func readInNameOrder(q *query.Query, read []int, readOne func(int) (part, error), ex *Explain) ([]part, []int, error) {
+	need := q.Skip + q.Limit + 1
+
+	var (
+		parts []part
+		done  []int
+		rows  int
+	)
+
+	for k, i := range read {
+		if rows >= need {
+			ex.CollectionsSkipped += len(read) - k
+
+			break
+		}
+
+		p, err := readOne(i)
+		if err != nil {
+			return nil, nil, err
+		}
+
+		parts, done = append(parts, p), append(done, i)
+		rows += len(p.rows)
+	}
+
+	return parts, done, nil
+}
+
 func readInTimeOrder(q *query.Query, order []int, spans []colSpan, readOne func(int) (part, error), ex *Explain) ([]part, []int, error) {
 	desc := q.Sort[0].Desc
 	need := q.Skip + q.Limit + 1
