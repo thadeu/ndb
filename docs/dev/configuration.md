@@ -105,7 +105,7 @@ An unknown key is an error at start (the file is read in strict mode). Sizes are
 | `auth_lockout` | how long a locked-out IP gets `429 too_many_requests`. Default `5m`. |
 | `max_conns` | the most open TCP connections. Over it, a new connection waits. `0` = no limit (default). |
 | `max_watches` | the most open `_watch` streams. Over it: `429 too_many_requests`. `0` = no limit (default). |
-| `max_reads` | the queries (find, count, aggregate) that run at once. More wait in a queue. `0` = 4 per CPU (default). See [Security](security.md#denial-of-service-limits). |
+| `max_reads` | the queries (find, count, aggregate) that run at once. More wait in a queue. `0` = 4 per CPU (default). A CPU is the CPU quota of the container (cgroup), not a core of the host. See [Security](security.md#denial-of-service-limits). |
 | `max_writes` | the writes (insert, bulk, update, delete, tx) that run at once. More wait in a queue. `0` = 16 per CPU (default). |
 | `max_scans` | the long queries that run at once. A query that reads more than 64 row groups (about 64 000 rows) leaves its `max_reads` slot for one of these, so the short queries never wait behind the long ones; more wait in a queue (no `503`: the query was accepted). `0` = 2 per CPU (default). See [Security](security.md#denial-of-service-limits). |
 | `queue_wait` | how long a request waits for a slot of `max_reads` or `max_writes`. Then it gets `503 overloaded` with `Retry-After`, and nothing runs. Default `10s`. |

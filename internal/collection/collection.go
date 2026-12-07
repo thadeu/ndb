@@ -16,7 +16,6 @@ import (
 	"log/slog"
 	"maps"
 	"os"
-	"runtime"
 	"sort"
 	"strings"
 	"sync"
@@ -28,6 +27,7 @@ import (
 	"github.com/thadeu/ndb/internal/crypt"
 	"github.com/thadeu/ndb/internal/fs"
 	"github.com/thadeu/ndb/internal/locks"
+	"github.com/thadeu/ndb/internal/prio"
 	"github.com/thadeu/ndb/internal/recovery"
 	"github.com/thadeu/ndb/internal/wal"
 	"github.com/thadeu/ndb/internal/writer"
@@ -36,9 +36,12 @@ import (
 const defaultMaxLine = 1 << 20
 
 // defaultScanWorkers is how many units (the memtable, a segment) of one
-// read run at once: every core, so a read of one big collection uses the
+// read run at once: every CPU, so a read of one big collection uses the
 // whole machine (a pattern read runs up to 4 collections at once on top).
-var defaultScanWorkers = max(2, runtime.NumCPU())
+// The CPUs are the quota of the container, not the cores of the host
+// (runtime.NumCPU): on 1 CPU of a host of 10 cores, 10 units at once only
+// hold 10 group tables.
+var defaultScanWorkers = max(2, int(prio.CPUs()))
 
 const defaultGroupLimit = 256 << 20
 

@@ -17,7 +17,11 @@ package prio
 
 import (
 	"context"
+	"math"
+	"os"
 	"runtime"
+	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -188,7 +192,70 @@ func cpus() int64 {
 		return n
 	}
 
-	return int64(runtime.GOMAXPROCS(0))
+	limitOnce.Do(func() {
+		limit = cpuLimit("/sys/fs/cgroup/cpu.max", "/sys/fs/cgroup/cpu/cpu.cfs_quota_us", "/sys/fs/cgroup/cpu/cpu.cfs_period_us")
+	})
+
+	return cpusOf(runtime.GOMAXPROCS(0), limit)
+}
+
+// limit is the CPU quota of the cgroup of the daemon, read once.
+var (
+	limitOnce sync.Once
+	limit     float64
+)
+
+// cpusOf is the CPUs the tasks share: GOMAXPROCS, or the cgroup quota
+// rounded up when it is lower. Go keeps GOMAXPROCS at 2 or more in a
+// container of 1 CPU, where 1 foreground task already holds the only CPU.
+func cpusOf(procs int, limit float64) int64 {
+	n := int64(procs)
+
+	if limit > 0 {
+		n = min(n, max(int64(math.Ceil(limit)), 1))
+	}
+
+	return n
+}
+
+// cpuLimit reads the CPU quota of a cgroup v2 (cpu.max) or v1 (quota and
+// period): 1.5 is one and a half CPU, 0 no limit.
+func cpuLimit(v2, v1Quota, v1Period string) float64 {
+	if b, err := os.ReadFile(v2); err == nil {
+		f := strings.Fields(string(b))
+
+		if len(f) == 2 && f[0] != "max" {
+			return ratio(f[0], f[1])
+		}
+
+		return 0
+	}
+
+	q, err1 := os.ReadFile(v1Quota)
+	p, err2 := os.ReadFile(v1Period)
+
+	if err1 != nil || err2 != nil {
+		return 0
+	}
+
+	return ratio(strings.TrimSpace(string(q)), strings.TrimSpace(string(p)))
+}
+
+func ratio(quota, period string) float64 {
+	q, err1 := strconv.ParseFloat(quota, 64)
+	p, err2 := strconv.ParseFloat(period, 64)
+
+	if err1 != nil || err2 != nil || q <= 0 || p <= 0 {
+		return 0
+	}
+
+	return q / p
+}
+
+// CPUs is the CPUs the requests share: GOMAXPROCS, or the CPU quota of the
+// cgroup when it is lower.
+func CPUs() int64 {
+	return cpus()
 }
 
 // Foreground is the number of requests in the foreground (metrics).

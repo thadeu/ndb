@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"runtime"
 	"strconv"
 	"sync/atomic"
 	"time"
@@ -55,7 +54,7 @@ type lane struct {
 
 func newLane(name string, size, perCPU int) *lane {
 	if size <= 0 {
-		size = perCPU * runtime.GOMAXPROCS(0)
+		size = perCPU * int(prio.CPUs())
 	}
 
 	return &lane{name: name, slots: make(chan struct{}, size)}
