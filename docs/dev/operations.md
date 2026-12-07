@@ -31,6 +31,7 @@ curl --unix-socket /run/ndb/ndb.sock http://ndb/_health
 | `ndb_watch_streams` | gauge | open `_watch` HTTP streams of the daemon (the count that `max_watches` limits) |
 | `ndb_work_slots{lane}`, `ndb_work_busy{lane}`, `ndb_work_waiting{lane}` | gauges | the slots of the `reads` and `writes` lanes (`max_reads`, `max_writes`), the busy ones, and the requests that wait for one |
 | `ndb_work_shed_total{lane}` | counter | requests that waited `queue_wait` and got `503 overloaded`. If it grows, the server needs more CPU, or the queries need an index |
+| `ndb_column_cache_bytes` | gauge | what the decoded query columns hold (`column_cache`) |
 | `ndb_index_build_progress{collection,field}` | gauge | 0 to 1 |
 | `ndb_wal_records_total`, `ndb_commit_seconds`, `ndb_fsync_seconds` | counter, histograms | engine-mode write path |
 | `ndb_blob_store_blobs`, `ndb_blob_store_bytes` | gauge | blob store size |

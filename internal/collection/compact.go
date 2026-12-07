@@ -394,7 +394,7 @@ func (c *Collection) hiddenRows(plan *compactPlan) (map[*segRef]bitset, error) {
 // against vis with its document when a cell cannot answer.
 func rowHidden(r *segRef, row int, rows segment.GroupRows, i int, bounds []hideBound, vis *query.Query) (bool, error) {
 	for j, b := range bounds {
-		cell := rows.Cells[j][i]
+		cell := rows.Cells[j].At(i)
 
 		if !cell.Known {
 			raw, err := r.Raw(row)
@@ -821,7 +821,7 @@ func columnMaxTime(r *segRef, path string) (time.Time, bool) {
 				continue
 			}
 
-			t, ok := cellTime(rows.Cells[0][i])
+			t, ok := cellTime(rows.Cells[0].At(i))
 			if !ok {
 				return time.Time{}, false
 			}

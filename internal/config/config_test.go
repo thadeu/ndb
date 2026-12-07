@@ -31,6 +31,7 @@ listen:
   tcp: 127.0.0.1:7070
 memory_limit: 1GiB
 write_buffer: 16MiB
+column_cache: 128MiB
 allow_implicit: true
 
 collections:
@@ -53,8 +54,13 @@ collections:
 		t.Fatalf("got %+v", cfg)
 	}
 
-	if cfg.MemoryLimit != 1<<30 || cfg.WriteBuffer != 16<<20 {
-		t.Fatalf("memory_limit = %d, write_buffer = %d", cfg.MemoryLimit, cfg.WriteBuffer)
+	if cfg.MemoryLimit != 1<<30 || cfg.WriteBuffer != 16<<20 || cfg.ColumnCache != 128<<20 {
+		t.Fatalf("memory_limit = %d, write_buffer = %d, column_cache = %d", cfg.MemoryLimit, cfg.WriteBuffer, cfg.ColumnCache)
+	}
+
+	off, err := config.Load(write(t, "column_cache: off\n"))
+	if err != nil || off.ColumnCache != -1 {
+		t.Fatalf("column_cache: off = %d, %v", off.ColumnCache, err)
 	}
 
 	calls := cfg.Collections["calls"]

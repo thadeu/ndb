@@ -82,6 +82,7 @@ type Config struct {
 	GroupLimit    int64  `yaml:"-"`
 	BlobMaxSize   int64  `yaml:"-"`
 	ReadCache     int64  `yaml:"-"`
+	ColumnCache   int64  `yaml:"-"`
 	AllowImplicit bool   `yaml:"allow_implicit"`
 
 	// PITR is the point in time recovery window of every engine collection
@@ -205,6 +206,7 @@ type file struct {
 	GroupLimit  string                `yaml:"group_limit"`
 	BlobMaxSize string                `yaml:"blob_max_size"`
 	ReadCache   string                `yaml:"read_cache"`
+	ColumnCache string                `yaml:"column_cache"`
 	Collections map[string]collection `yaml:"collections"`
 }
 
@@ -322,6 +324,10 @@ func Load(path string) (Config, error) {
 
 	if cfg.ReadCache, err = parseSize(f.ReadCache); err != nil {
 		return Config{}, fmt.Errorf("%w: read_cache: %v", ErrInvalid, err)
+	}
+
+	if cfg.ColumnCache, err = parseCache(f.ColumnCache); err != nil {
+		return Config{}, fmt.Errorf("%w: column_cache: %v", ErrInvalid, err)
 	}
 
 	if cfg.BlobMaxSize, err = parseSize(f.BlobMaxSize); err != nil {
@@ -528,6 +534,16 @@ func (c Config) Apply(cat *catalog.Catalog) error {
 }
 
 // parseSize reads "512", "64KiB", "2MiB", "1GiB" (also KB/MB/GB as 1024-based).
+// parseCache is a cache size: "off" is -1, an empty value is 0 (the
+// default).
+func parseCache(s string) (int64, error) {
+	if strings.TrimSpace(s) == "off" {
+		return -1, nil
+	}
+
+	return parseSize(s)
+}
+
 func parseSize(s string) (int64, error) {
 	s = strings.TrimSpace(s)
 

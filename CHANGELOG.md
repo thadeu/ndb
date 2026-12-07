@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- **`column_cache`: the decoded query columns stay in memory.** A scan keeps the columns it decoded (its filter, sort and group paths) in a cache shared by every query, least recently used out first. A dashboard opened again, or by many users, reads them with no page read, no decompression and no decoding. A column is kept compact: its distinct values and a 4-byte index a row. Default 32 MiB; `column_cache: off` turns it off; metric `ndb_column_cache_bytes`. On 519k notes and 1 vCPU: the regex scan went from 79 ms to 50 ms, the group by `status` from 71 ms to 40 ms, the count with no index from 10.7 to 15 per second. The RSS grows by about twice the cache (97 to 155 MB).
+
 ### Changed
 
 - **A page with no sort stops reading at its last row.** A search with a `limit`, no `sort` and no `count` stops reading a segment once the page holds its rows, and no longer cuts a segment into parallel parts that each read a row group. On 519k notes and 1 vCPU, `service.code = x, limit 50` (no index) went from 136 ms to 13 ms.

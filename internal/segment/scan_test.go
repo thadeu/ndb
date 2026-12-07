@@ -127,8 +127,8 @@ func TestReadsAZstdSegment(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if g.IDs[3] != "r3" || g.Cells[0][3].Vals[0].Num != 3 {
-		t.Fatalf("row 3 = %s %+v", g.IDs[3], g.Cells[0][3])
+	if g.IDs[3] != "r3" || g.Cells[0].At(3).Vals[0].Num != 3 {
+		t.Fatalf("row 3 = %s %+v", g.IDs[3], g.Cells[0].At(3))
 	}
 }
 
@@ -152,7 +152,6 @@ func TestCellsOfEveryPageKind(t *testing.T) {
 		rows = append(rows, row(fmt.Sprintf("r%d", i), uint64(i+1), doc+"}"))
 	}
 
-	r := openReader(t, rows)
 	paths := []string{"s", "u", "n", "f", "b"}
 
 	want := func(i int, path string) (segment.Scalar, bool) {
@@ -172,6 +171,22 @@ func TestCellsOfEveryPageKind(t *testing.T) {
 
 	keep := func(k int) bool { return k%3 != 1 }
 
+	for _, cache := range []int64{0, 64 << 20} {
+		segment.ColumnCacheBytes = cache
+		r := openReader(t, rows)
+
+		checkCells(t, r, paths, want, keep, cache > 0)
+	}
+
+	segment.ColumnCacheBytes = 64 << 20
+}
+
+// checkCells reads each group whole and with keep. With no column cache,
+// a row that keep skips stays unknown; with it, the cached column answers
+// every row.
+func checkCells(t *testing.T, r segment.Reader, paths []string, want func(int, string) (segment.Scalar, bool), keep func(int) bool, cached bool) {
+	t.Helper()
+
 	for g, grp := range r.Groups() {
 		all, err := r.ReadGroup(g, paths)
 		if err != nil {
@@ -190,13 +205,43 @@ func TestCellsOfEveryPageKind(t *testing.T) {
 				for _, c := range []struct {
 					cell  segment.Cell
 					known bool
-				}{{all.Cells[p][k], known}, {kept.Cells[p][k], known && keep(k)}} {
+				}{{all.Cells[p].At(k), known}, {kept.Cells[p].At(k), known && (cached || keep(k))}} {
 					if c.cell.Known != c.known || c.known && (c.cell.List || len(c.cell.Vals) != 1 || c.cell.Vals[0] != s) {
 						t.Fatalf("row %d %s = %+v, want %+v known %v", grp.Start+k, path, c.cell, s, c.known)
 					}
 				}
 			}
 		}
+	}
+}
+
+// TestColumnCacheSharesAColumnAndDropsItOnClose checks that a second read
+// of a group gets the column the first one read, and that closing the
+// reader frees its columns.
+func TestColumnCacheSharesAColumnAndDropsItOnClose(t *testing.T) {
+	r := openReader(t, scanRows(20), "status")
+	before := segment.ColumnCacheUsed()
+
+	a, err := r.ReadGroup(0, []string{"n"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	b, err := r.ReadCells(0, []string{"n"}, func(k int) bool { return k == 3 })
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if a.Cells[0] != b.Cells[0] || segment.ColumnCacheUsed() <= before {
+		t.Fatalf("the second read did not share the cached column (%d bytes before, %d after)", before, segment.ColumnCacheUsed())
+	}
+
+	if err := r.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	if used := segment.ColumnCacheUsed(); used != before {
+		t.Fatalf("after close the cache holds %d bytes, want %d", used, before)
 	}
 }
 
@@ -212,29 +257,29 @@ func TestReadGroupCellsAndRest(t *testing.T) {
 		t.Fatalf("id/seq of row 3 = %s/%d", g.IDs[3], g.Seqs[3])
 	}
 
-	n := g.Cells[0][3]
+	n := g.Cells[0].At(3)
 
 	if !n.Known || n.List || n.Vals[0].Num != 3 {
 		t.Fatalf("n[3] = %+v", n)
 	}
 
-	tag := g.Cells[1][5]
+	tag := g.Cells[1].At(5)
 
 	if !tag.Known || tag.Vals[0].Kind != segment.ScalarString || tag.Vals[0].Str != "five" {
 		t.Fatalf("tag[5] from _rest = %+v", tag)
 	}
 
-	tags := g.Cells[2][2]
+	tags := g.Cells[2].At(2)
 
 	if !tags.Known || !tags.List || len(tags.Vals) != 2 || tags.Vals[1].Str != "r2" {
 		t.Fatalf("tags[2] = %+v", tags)
 	}
 
-	if g.Cells[2][1].Known {
+	if g.Cells[2].At(1).Known {
 		t.Fatal("tags[1] is absent: it must be undecided")
 	}
 
-	if g.Cells[3][0].Known {
+	if g.Cells[3].At(0).Known {
 		t.Fatal("a path that is not a column must be undecided")
 	}
 }

@@ -588,7 +588,7 @@ func (st *rowState) match() (bool, error) {
 	known := !st.sc.q.NeedsDoc()
 
 	if known && len(st.sc.where) == 1 {
-		if matched, ok := st.sc.matchOne(st.rows.Cells[st.sc.where[0]][st.i]); ok {
+		if matched, ok := st.sc.matchOne(st.rows.Cells[st.sc.where[0]].At(st.i)); ok {
 			return matched, nil
 		}
 	}
@@ -604,7 +604,7 @@ func (st *rowState) match() (bool, error) {
 			break
 		}
 
-		cell := st.rows.Cells[at][st.i]
+		cell := st.rows.Cells[at].At(st.i)
 
 		if !cell.Known {
 			known = false
@@ -633,7 +633,7 @@ func (st *rowState) perKeys() ([]string, error) {
 	q := st.sc.q
 	isTime := q.IsTime(q.Per.Field)
 
-	if cell := st.rows.Cells[st.sc.perAt][st.i]; cell.Known {
+	if cell := st.rows.Cells[st.sc.perAt].At(st.i); cell.Known {
 		elems, _ := st.sc.values(st.sc.perAt, cell, isTime)
 
 		return perKeys(elems), nil
@@ -653,7 +653,7 @@ func (st *rowState) keys() ([]query.Value, error) {
 	elems := make([][]query.Value, len(q.Sort))
 
 	for j, s := range q.Sort {
-		cell := st.rows.Cells[st.sc.sorted[j]][st.i]
+		cell := st.rows.Cells[st.sc.sorted[j]].At(st.i)
 
 		if cell.Known {
 			elems[j], _ = st.sc.values(st.sc.sorted[j], cell, q.IsTime(s.Path))

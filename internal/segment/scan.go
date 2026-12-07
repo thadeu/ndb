@@ -59,12 +59,64 @@ type Cell struct {
 }
 
 // GroupRows holds the id and insertion position of every row of a row group,
-// and the cells of the requested paths: Cells[path][row].
+// and the cells of the requested paths: Cells[path].At(row).
 type GroupRows struct {
 	IDs   []string
 	Seqs  []uint64
 	Vs    []uint64
-	Cells [][]Cell
+	Cells []*Col
+}
+
+// Col is the cells of one path in one row group, in a compact form: the
+// distinct scalars of the column, and for each row the index of its scalar
+// (-1 when the column does not answer the row). A list column keeps its
+// cells whole; a cell read from _rest is kept apart. A Col is never changed
+// once read, so the column cache shares it between reads.
+type Col struct {
+	vals  []Scalar
+	idx   []int32
+	cells []Cell
+	rest  map[int32]Cell
+}
+
+// At is the cell of row i.
+func (c *Col) At(i int) Cell {
+	if c.rest != nil {
+		if cell, ok := c.rest[int32(i)]; ok {
+			return cell
+		}
+	}
+
+	if c.cells != nil {
+		if i < len(c.cells) {
+			return c.cells[i]
+		}
+
+		return Cell{}
+	}
+
+	if i >= len(c.idx) || c.idx[i] < 0 {
+		return Cell{}
+	}
+
+	k := c.idx[i]
+
+	return Cell{Known: true, Vals: c.vals[k : k+1 : k+1]}
+}
+
+// bytes is about what the Col holds in memory.
+func (c *Col) bytes() int64 {
+	size := int64(96 + 4*len(c.idx) + 40*len(c.vals) + 32*len(c.cells) + 80*len(c.rest))
+
+	for _, s := range c.vals {
+		size += int64(len(s.Str))
+	}
+
+	for _, cell := range c.cells {
+		size += int64(40 * len(cell.Vals))
+	}
+
+	return size
 }
 
 // Groups lists the row groups in row order.
@@ -251,8 +303,9 @@ func (r *parquetReader) ReadGroup(group int, paths []string) (GroupRows, error) 
 // ReadCells is ReadGroup without the ids and the versions (IDs and Vs are
 // nil): a read that only counts or groups rows, with no row order to keep,
 // does not decode an id string for each row. keep, when set, tells the
-// rows (in the group) whose cells the caller reads: the others stay
-// unknown, so a filter that keeps one row in seven builds one cell in seven.
+// rows (in the group) whose cells the caller reads: with no column cache,
+// the others stay unknown, so a filter that keeps one row in seven builds
+// one cell in seven. The caller reads only the kept rows.
 func (r *parquetReader) ReadCells(group int, paths []string, keep func(row int) bool) (GroupRows, error) {
 	return r.readRows(group, paths, false, keep)
 }
@@ -265,7 +318,7 @@ func (r *parquetReader) readRows(group int, paths []string, ids bool, keep func(
 
 	out := GroupRows{
 		Seqs:  make([]uint64, n),
-		Cells: make([][]Cell, len(paths)),
+		Cells: make([]*Col, len(paths)),
 	}
 
 	reads := []error{eachValue(chunks[r.cols.seq], func(k int, v parquet.Value) { out.Seqs[k] = uint64(v.Int64()) })}
@@ -283,91 +336,129 @@ func (r *parquetReader) readRows(group int, paths []string, ids bool, keep func(
 		return GroupRows{}, err
 	}
 
-	if len(paths) == 0 {
-		return out, nil
-	}
+	rest := &restReader{chunk: chunks[r.cols.rest], n: n}
 
 	for i, p := range paths {
-		cells, err := r.cellsOf(rg, p, n, keep)
+		col, err := r.colOf(rg, group, p, n, keep, rest)
 		if err != nil {
 			return GroupRows{}, err
 		}
 
-		out.Cells[i] = cells
+		out.Cells[i] = col
 	}
 
-	return out, r.fromRest(chunks[r.cols.rest], paths, out.Cells, n, keep)
+	return out, nil
 }
 
-// fromRest fills the kept cells that their column did not answer from
+// colOf is the Col of one path in a row group: from the column cache, or
+// read and then kept there. A read for the cache reads every row, so the
+// Col answers any later read of the group.
+func (r *parquetReader) colOf(rg parquet.RowGroup, group int, path string, n int, keep func(int) bool, rest *restReader) (*Col, error) {
+	k := colKey{r: r, g: group, path: path}
+
+	if col, ok := cols.get(k); ok {
+		return col, nil
+	}
+
+	cache := ColumnCacheBytes > 0
+
+	if cache {
+		keep = nil
+	}
+
+	col, err := r.cellsOf(rg, path, n, keep)
+	if err != nil {
+		return nil, err
+	}
+
+	if err := rest.fill(col, path, n, keep); err != nil {
+		return nil, err
+	}
+
+	if cache {
+		cols.put(k, col)
+	}
+
+	return col, nil
+}
+
+// restReader reads the _rest column of a row group once, on first need.
+type restReader struct {
+	chunk parquet.ColumnChunk
+	n     int
+	rows  [][]byte
+	read  bool
+}
+
+// fill sets the kept cells of col that its column did not answer from
 // _rest, where a conflicting kind of a path goes. _rest is read only when
 // such a cell exists.
-func (r *parquetReader) fromRest(chunk parquet.ColumnChunk, paths []string, cells [][]Cell, n int, keep func(int) bool) error {
-	var rest [][]byte
+func (rr *restReader) fill(col *Col, path string, n int, keep func(int) bool) error {
+	for k := range n {
+		if (keep != nil && !keep(k)) || col.At(k).Known {
+			continue
+		}
 
-	for i, p := range paths {
-		for k := range cells[i] {
-			if cells[i][k].Known || (keep != nil && !keep(k)) {
-				continue
+		if !rr.read {
+			rows, err := restRows(rr.chunk, rr.n)
+			if err != nil {
+				return err
 			}
 
-			if rest == nil {
-				var err error
+			rr.rows, rr.read = rows, true
+		}
 
-				if rest, err = restRows(chunk, n); err != nil {
-					return err
-				}
+		if rr.rows[k] == nil {
+			continue
+		}
+
+		if cell := restCell(rr.rows[k], path); cell.Known {
+			if col.rest == nil {
+				col.rest = map[int32]Cell{}
 			}
 
-			if rest[k] != nil {
-				cells[i][k] = restCell(rest[k], p)
-			}
+			col.rest[int32(k)] = cell
 		}
 	}
 
 	return nil
 }
 
-// cellsOf reads the cells of one path. A row with no column value takes its
-// value from _rest, where a conflicting kind of the path went.
-func (r *parquetReader) cellsOf(rg parquet.RowGroup, path string, n int, keep func(int) bool) ([]Cell, error) {
-	cells := make([]Cell, n)
+// cellsOf reads the cells of one path. A path with no column in the
+// segment has no known cell.
+func (r *parquetReader) cellsOf(rg parquet.RowGroup, path string, n int, keep func(int) bool) (*Col, error) {
 	col, ok := r.columns[path]
 
-	if ok && col.Type != "json" {
-		leaf, found := r.file.Schema().Lookup(path)
+	if !ok || col.Type == "json" {
+		return &Col{}, nil
+	}
 
-		if !found {
-			return cells, nil
-		}
+	leaf, found := r.file.Schema().Lookup(path)
 
-		if err := fillCells(cells, rg.ColumnChunks()[leaf.ColumnIndex], strings.HasPrefix(col.Type, "list<"), keep); err != nil {
+	if !found {
+		return &Col{}, nil
+	}
+
+	chunk := rg.ColumnChunks()[leaf.ColumnIndex]
+
+	if strings.HasPrefix(col.Type, "list<") {
+		cells := make([]Cell, n)
+
+		if err := fillList(cells, chunk, keep); err != nil {
 			return nil, err
 		}
+
+		return &Col{cells: cells}, nil
 	}
 
-	return cells, nil
+	return fillPlain(chunk, n, keep)
 }
 
-// fillCells groups the values of a column chunk by row: a value with
+// fillList groups the values of a list column chunk by row: a value with
 // repetition level 0 starts a row. A null (definition level 0) adds nothing,
 // so the row stays unknown.
-//
-// A plain column has one value a row: the cells share one block of
-// scalars, so a group costs one allocation, not one a row.
-func fillCells(cells []Cell, chunk parquet.ColumnChunk, list bool, keep func(int) bool) error {
-	if !list {
-		return fillPlain(cells, chunk, keep)
-	}
-
+func fillList(cells []Cell, chunk parquet.ColumnChunk, keep func(int) bool) error {
 	row := -1
-
-	var one []Scalar
-
-	if !list {
-		one = make([]Scalar, len(cells))
-	}
-
 	intern := map[string]string{}
 
 	return eachValue(chunk, func(_ int, v parquet.Value) {
@@ -380,81 +471,69 @@ func fillCells(cells []Cell, chunk parquet.ColumnChunk, list bool, keep func(int
 		}
 
 		cells[row].Known = true
-		cells[row].List = list
-
-		s := internScalar(v, intern)
-
-		if list || len(cells[row].Vals) > 0 {
-			cells[row].Vals = append(cells[row].Vals, s)
-
-			return
-		}
-
-		one[row] = s
-		cells[row].Vals = one[row : row+1 : row+1]
+		cells[row].List = true
+		cells[row].Vals = append(cells[row].Vals, internScalar(v, intern))
 	})
 }
 
-// fillPlain fills the cells of a column with one value a row, a page at a
-// time. A page with a dictionary converts each value of the dictionary once
-// and gives each row its scalar by index: no parquet.Value and no string
-// is made for a row. A page of plain numbers is read from its array. Any
+// fillPlain reads a column with one value a row, a page at a time, into a
+// Col. A page with a dictionary adds the dictionary to the Col once and
+// gives each row the index of its value: no parquet.Value and no string is
+// made for a row. A page of plain numbers is read from its array. Any
 // other page (booleans) is read value by value.
-func fillPlain(cells []Cell, chunk parquet.ColumnChunk, keep func(int) bool) error {
+func fillPlain(chunk parquet.ColumnChunk, n int, keep func(int) bool) (*Col, error) {
 	pages := chunk.Pages()
 
 	defer pages.Close()
 
-	one := make([]Scalar, len(cells))
-	fill := plainFill{cells: cells, one: one, keep: keep}
+	f := plainFill{col: &Col{idx: make([]int32, n)}, keep: keep}
+
+	for i := range f.col.idx {
+		f.col.idx[i] = -1
+	}
 
 	for {
 		page, err := pages.ReadPage()
 
 		if errors.Is(err, io.EOF) {
-			return nil
+			return f.col, nil
 		}
 
 		if err != nil {
-			return err
+			return nil, err
 		}
 
-		if !fill.page(page) {
-			if err := fill.values(page); err != nil {
-				return err
+		if !f.page(page) {
+			if err := f.values(page); err != nil {
+				return nil, err
 			}
 		}
 
-		fill.row += int(page.NumRows())
+		f.row += int(page.NumRows())
 	}
 }
 
 // plainFill is the state of fillPlain across the pages of one chunk.
 type plainFill struct {
-	cells []Cell
-	one   []Scalar
-	keep  func(int) bool
-	row   int
+	col  *Col
+	keep func(int) bool
+	row  int
 
 	dict     parquet.Dictionary
-	dictVals []Scalar
-	intern   map[string]string
-}
-
-// set gives row r (in the group) the scalar s, when the row is kept.
-func (f *plainFill) set(r int, s Scalar) {
-	if r >= len(f.cells) || (f.keep != nil && !f.keep(r)) {
-		return
-	}
-
-	f.one[r] = s
-	f.cells[r] = Cell{Known: true, Vals: f.one[r : r+1 : r+1]}
+	dictBase int32
+	seen     map[Scalar]int32
 }
 
 // wants tells if row r (in the group) is kept, so a value is made only
 // for a kept row.
 func (f *plainFill) wants(r int) bool {
-	return r < len(f.cells) && (f.keep == nil || f.keep(r))
+	return r < len(f.col.idx) && (f.keep == nil || f.keep(r))
+}
+
+// add appends a scalar to the Col and gives it to row r.
+func (f *plainFill) add(r int, s Scalar) {
+	f.col.idx[r] = int32(len(f.col.vals))
+	f.col.vals = append(f.col.vals, s)
 }
 
 // page fills the rows of one page from its arrays. ok is false when the
@@ -486,11 +565,11 @@ func (f *plainFill) page(page parquet.Page) bool {
 			return false
 		}
 
-		vals := f.dictOf(dict)
+		base, size := f.dictOf(dict), int32(dict.Len())
 
 		at = func(k, r int) {
-			if i := idx[k]; i >= 0 && int(i) < len(vals) {
-				f.set(r, vals[i])
+			if i := idx[k]; i >= 0 && i < size {
+				f.col.idx[r] = base + i
 			}
 		}
 	case dict == nil && data.Kind() == encoding.Int64:
@@ -500,7 +579,7 @@ func (f *plainFill) page(page parquet.Page) bool {
 			return false
 		}
 
-		at = func(k, r int) { f.set(r, Scalar{Kind: ScalarNumber, Num: float64(nums[k])}) }
+		at = func(k, r int) { f.add(r, Scalar{Kind: ScalarNumber, Num: float64(nums[k])}) }
 	case dict == nil && data.Kind() == encoding.Double:
 		nums := data.Double()
 
@@ -508,7 +587,7 @@ func (f *plainFill) page(page parquet.Page) bool {
 			return false
 		}
 
-		at = func(k, r int) { f.set(r, Scalar{Kind: ScalarNumber, Num: nums[k]}) }
+		at = func(k, r int) { f.add(r, Scalar{Kind: ScalarNumber, Num: nums[k]}) }
 	default:
 		return false
 	}
@@ -520,36 +599,38 @@ func (f *plainFill) page(page parquet.Page) bool {
 			continue
 		}
 
-		at(k, f.row+j)
+		if f.wants(f.row + j) {
+			at(k, f.row+j)
+		}
+
 		k++
 	}
 
 	return true
 }
 
-// dictOf is the scalars of a dictionary, made once for the chunk: its
-// pages share one dictionary.
-func (f *plainFill) dictOf(dict parquet.Dictionary) []Scalar {
+// dictOf adds the scalars of a dictionary to the Col, once for the chunk
+// (its pages share one dictionary), and gives the index of the first.
+func (f *plainFill) dictOf(dict parquet.Dictionary) int32 {
 	if dict == f.dict {
-		return f.dictVals
+		return f.dictBase
 	}
 
 	kind := dict.Type().Kind()
-	vals := make([]Scalar, dict.Len())
+	f.dict, f.dictBase = dict, int32(len(f.col.vals))
 
-	for i := range vals {
-		vals[i] = scalarOf(dict.Index(int32(i)), kind)
+	for i := range dict.Len() {
+		f.col.vals = append(f.col.vals, scalarOf(dict.Index(int32(i)), kind))
 	}
 
-	f.dict, f.dictVals = dict, vals
-
-	return vals
+	return f.dictBase
 }
 
-// values fills the rows of one page value by value.
+// values fills the rows of one page value by value. A string or a bool is
+// added to the Col once.
 func (f *plainFill) values(page parquet.Page) error {
-	if f.intern == nil {
-		f.intern = map[string]string{}
+	if f.seen == nil {
+		f.seen = map[Scalar]int32{}
 	}
 
 	bp := valueBufs.Get().(*[]parquet.Value)
@@ -564,7 +645,7 @@ func (f *plainFill) values(page parquet.Page) error {
 
 		for _, v := range buf[:n] {
 			if v.DefinitionLevel() > 0 && f.wants(r) {
-				f.set(r, internScalar(v, f.intern))
+				f.addValue(r, scalarOf(v, v.Kind()))
 			}
 
 			r++
@@ -577,6 +658,26 @@ func (f *plainFill) values(page parquet.Page) error {
 		if err != nil {
 			return err
 		}
+	}
+}
+
+func (f *plainFill) addValue(r int, s Scalar) {
+	if s.Kind == ScalarNumber {
+		f.add(r, s)
+
+		return
+	}
+
+	if i, ok := f.seen[s]; ok {
+		f.col.idx[r] = i
+
+		return
+	}
+
+	f.add(r, s)
+
+	if len(f.seen) < internLimit {
+		f.seen[s] = f.col.idx[r]
 	}
 }
 

@@ -326,7 +326,7 @@ func pathsByIndex(at map[string]int) []string {
 // document for a path whose cell cannot answer.
 func fillValues(p *agg.Pipeline, st *rowState, at []int, paths []string, vals []query.Value) error {
 	for k, path := range paths {
-		cell := st.rows.Cells[at[k]][st.i]
+		cell := st.rows.Cells[at[k]].At(st.i)
 
 		if cell.Known && st.sc.memoable(at[k], cell) {
 			elems, _ := st.sc.values(at[k], cell, p.IsTime(path))

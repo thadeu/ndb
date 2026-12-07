@@ -121,6 +121,7 @@ func TestMetricsPage(t *testing.T) {
 		"ndb_blob_store_bytes 3\n",
 		"ndb_blob_store_blobs 1\n",
 		"ndb_requests_total ",
+		"ndb_column_cache_bytes ",
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("metrics page misses %q", want)

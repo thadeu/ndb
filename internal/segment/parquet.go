@@ -692,6 +692,7 @@ func (r *parquetReader) rowsIn(g int) int {
 
 func (r *parquetReader) Close() error {
 	groups.drop(r)
+	cols.drop(r)
 
 	if r.closer == nil {
 		return nil

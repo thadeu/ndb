@@ -53,13 +53,15 @@ func (r *segRef) timeZones(path string) []timeZone {
 	return zones
 }
 
-func groupTimeZone(seqs []uint64, cells []segment.Cell) timeZone {
+func groupTimeZone(seqs []uint64, col *segment.Col) timeZone {
 	z := timeZone{lo: math.MaxInt64, hi: math.MinInt64, ok: true}
 
-	for i, cell := range cells {
+	for i := range seqs {
 		if seqs[i] == 0 {
 			continue
 		}
+
+		cell := col.At(i)
 
 		if !cell.Known || len(cell.Vals) == 0 {
 			return timeZone{}

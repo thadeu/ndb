@@ -196,6 +196,10 @@ func run(args []string) error {
 		segment.GroupCacheBytes = cfg.ReadCache
 	}
 
+	if cfg.ColumnCache != 0 {
+		segment.ColumnCacheBytes = max(cfg.ColumnCache, 0)
+	}
+
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 
 	defer stop()
