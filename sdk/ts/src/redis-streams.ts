@@ -261,21 +261,17 @@ export class RedisStreams {
       return Promise.resolve([])
     }
 
-    let query: Doc
+    let low: Doc
+    let high: Doc
 
     try {
-      query = { _id: { ...bound(start, 'start'), ...bound(end, 'end') } }
+      low = bound(start, 'start')
+      high = bound(end, 'end')
     } catch (err) {
       return Promise.reject(err)
     }
 
-    const body: Doc = {
-      query,
-      sort: { _id: rev ? -1 : 1 },
-      limit: count,
-    }
-
-    return this.on({ key }, (s) => s.rows('_search', body), { codes: noStream, value: [] })
+    return this.on({ key }, (s) => s.idRange(low, high, rev ? -1 : 1, count), { codes: noStream, value: [] })
   }
 
   // XREAD. null: no stream has an entry.

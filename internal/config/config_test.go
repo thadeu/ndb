@@ -144,6 +144,25 @@ func TestGroupLimitIsASize(t *testing.T) {
 	}
 }
 
+func TestMaxLimitIs10000AndAtLeast1000(t *testing.T) {
+	cfg, err := config.Load(write(t, "pitr: 1d\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if cfg.MaxLimit != 10000 {
+		t.Fatalf("default MaxLimit = %d, want 10000", cfg.MaxLimit)
+	}
+
+	if cfg, err = config.Load(write(t, "max_limit: 50000\n")); err != nil || cfg.MaxLimit != 50000 {
+		t.Fatalf("max_limit 50000: %d %v", cfg.MaxLimit, err)
+	}
+
+	if _, err := config.Load(write(t, "max_limit: 500\n")); err == nil {
+		t.Fatal("max_limit 500 loaded, want an error: the SDKs page by 1000")
+	}
+}
+
 func TestLoadTTLAndExpiresField(t *testing.T) {
 	cfg, err := config.Load(write(t, "collections:\n  a:\n    time: at\n    ttl: 24h\n  b:\n    expires_field: expires_at\n"))
 	if err != nil {

@@ -257,7 +257,7 @@ const next = await calls.query({ status: 'answered' }).sort({ _id: 1 }).limit(10
 
 A token works only with the same `query` and `sort`. Another query shape throws `CursorError`.
 
-To walk every row, use `each()`. It follows the cursor, with `limit` as the batch size:
+To walk every row, use `each()`. It follows the cursor, with `limit` as the batch size (1000 with no `limit`). `all()` with no `limit` reads every row the same way; with a `limit` it is one page:
 
 ```ts
 for await (const row of calls.query({ status: 'answered' }).sort({ _id: 1 }).limit(500).each()) {
@@ -484,7 +484,7 @@ first[0].time
 first[0].doc.total
 ```
 
-- `range(start = '-', end = '+', count?)`: up to `count` entries with an ID from `start` to `end`, both included, in ID order.
+- `range(start = '-', end = '+', count?)`: up to `count` entries with an ID from `start` to `end`, both included, in ID order. With no `count`, every entry, as in Redis (in pages of 1000; the adapter `xrange` too).
 - `revRange(end = '+', start = '-', count?)`: the same, from `end` down to `start`. Note the order of the arguments: `end` comes first, as in Redis.
 - `-` and `+` are the lowest and the highest ID. Without `count`, the daemon default applies.
 

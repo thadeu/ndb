@@ -150,27 +150,60 @@ func call(addr, method, path, body string) (int, []byte, error) {
 }
 
 // allDocs is every document of coll on addr, sorted, or nil on an error.
+// It reads pages of 10 000 (the most of one page) with the cursor.
 func allDocs(addr, coll string) []string {
-	status, body, err := call(addr, "POST", "/"+coll+"/_search", `{"limit":100000}`)
-	if err != nil || status != http.StatusOK {
-		return nil
-	}
+	out := []string{}
+	body := `{"limit":10000}`
 
-	var rows []json.RawMessage
+	for {
+		rows, next, err := searchPage(addr, coll, body)
+		if err != nil {
+			return nil
+		}
 
-	if json.Unmarshal(body, &rows) != nil {
-		return nil
-	}
+		for _, d := range rows {
+			out = append(out, string(d))
+		}
 
-	out := make([]string, 0, len(rows))
+		if next == "" {
+			break
+		}
 
-	for _, d := range rows {
-		out = append(out, string(d))
+		body = `{"limit":10000,"after":"` + next + `"}`
 	}
 
 	sort.Strings(out)
 
 	return out
+}
+
+// searchPage is one _search page of coll on addr, with its next cursor.
+func searchPage(addr, coll, body string) ([]json.RawMessage, string, error) {
+	req, err := http.NewRequest("POST", "http://"+addr+"/"+coll+"/_search", strings.NewReader(body))
+	if err != nil {
+		return nil, "", err
+	}
+
+	req.Header.Set("Authorization", "Bearer "+appToken)
+
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return nil, "", err
+	}
+
+	defer resp.Body.Close()
+
+	var rows []json.RawMessage
+
+	if resp.StatusCode != http.StatusOK {
+		return nil, "", fmt.Errorf("status %d", resp.StatusCode)
+	}
+
+	if err := json.NewDecoder(resp.Body).Decode(&rows); err != nil {
+		return nil, "", err
+	}
+
+	return rows, resp.Header.Get("X-Ndb-Next"), nil
 }
 
 // proxy forwards TCP to target; cut closes every open connection.

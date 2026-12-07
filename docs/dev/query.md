@@ -85,7 +85,7 @@ All keys are optional. An unknown key is `invalid_query`.
 | `query` | filter object. See [Filters](#filters). No `query` matches every document. |
 | `fields` | return only these paths (dot paths allowed). |
 | `sort` | object `field: 1` or `-1`. The key order is the sort order. The document id is always the last sort key, in the direction of the last key of `sort`. With no `sort`, the order is insertion order. |
-| `limit`, `skip` | non-negative integers. |
+| `limit`, `skip` | integers. `limit` is 1 to `max_limit` (default 10 000), and 100 when absent; `skip` + `limit` is at most `max_limit`. Go further with `after`. See [Page size](http/queries.md#post-coll-search). |
 | `after` | cursor from the previous page. See [Pagination](#pagination). |
 | `count` | add the total number of matches in header `X-Ndb-Total`. `POST /{coll}/_count` answers only the number. |
 | `versions` | add `_v`, the document version, to each row. Use it as a guard in an [update](#update-by-query). |

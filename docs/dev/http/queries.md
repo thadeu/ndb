@@ -13,14 +13,16 @@ Finds documents. No `query` matches every document.
 | `query` | object | `{}` | the filter, see [Filters](../query.md#filters) |
 | `sort` | object | insertion order | `{"field": 1 or -1}`, in key order; `_id` is the last tie-break |
 | `fields` | string[] | all | return only these paths (dot paths allowed); `_id` too is left out unless you list it |
-| `limit` | int | none | rows of one page |
-| `skip` | int | 0 | rows to skip (offset pages) |
+| `limit` | int | 100 | rows of one page: 1 to `max_limit` (default 10 000) |
+| `skip` | int | 0 | rows to skip (offset pages); `skip` + `limit` is at most `max_limit` |
 | `after` | string | none | the `X-Ndb-Next` of the previous page (cursor pages) |
 | `count` | bool | `false` | add `X-Ndb-Total`, the number of matches |
 | `versions` | bool | `false` | add `_v` to each row |
 | `snapshot` | bool | `false` | keep the first snapshot for 60 s so all pages see the same data |
 | `explain` | bool | `false` | add `X-Ndb-Explain`, the plan counters |
 | `lookup` | object | none | documents of other collections for each row, see [Lookup](../query.md#lookup) |
+
+**Page size.** A body with no `limit` gets a page of 100 rows and, when more match, `X-Ndb-Next`. A `limit` out of 1 to `max_limit`, or a `skip` + `limit` over it, is `invalid_query`: page further with `after`, whose cost does not grow with the depth (a deep `skip` with a `sort` keeps `skip` + `limit` rows in memory). On 2 million notes and 1 vCPU, a page of 10 000 notes is about 10 MB and took 50 to 200 ms; a page of 50 000 took 0.4 to 0.9 s and 260 MB more memory. A `per` search is not cut: it gives the first `per.limit` rows of each value. The SDKs read every row of a query with no limit in pages of 1000.
 
 An unknown key is `invalid_query`. `?decrypt=1` in the URL gives the plain value of the [encrypted fields](../encryption.md#who-reads-the-plain-value) to a caller with the right; it works on `_search`, `_count`, `_aggregate` and the `doc` of the writes.
 
@@ -133,7 +135,7 @@ Runs a pipeline: `$match`, `$unwind`, `$group`, `$sort`, `$limit`, `$skip`, `$pr
 | Body key | Type | Default | Meaning |
 |---|---|---|---|
 | `pipeline` | object[] | required | the stages |
-| `limit`, `skip`, `after` | | | pages over the output rows |
+| `limit`, `skip`, `after` | | `limit` 100 | pages over the output rows, with the page size of `_search` (an error is `invalid_pipeline`). The stages still read every matching document: the values of each group are exact, only the rows of the answer are paged. A `$limit` stage is not cut. |
 | `count` | bool | `false` | add `X-Ndb-Total`, the number of output rows |
 | `explain` | bool | `false` | add `X-Ndb-Explain` |
 

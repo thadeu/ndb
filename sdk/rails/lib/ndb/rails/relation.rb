@@ -282,7 +282,7 @@ module Ndb
     def load
       return self if loaded?
 
-      @result = fetch(to_query)
+      @result = fetch_rows(to_query)
       @records = @result.rows.map { |row| klass.instantiate(row) }
 
       self
@@ -443,14 +443,14 @@ module Ndb
     def ids
       return records.map { |record| record.public_send(klass.primary_key) } if loaded?
 
-      fetch(to_query.except("lookup").merge("fields" => [klass.primary_key])).rows.map { |row| row[klass.primary_key] }
+      fetch_rows(to_query.except("lookup").merge("fields" => [klass.primary_key])).rows.map { |row| row[klass.primary_key] }
     end
 
     def pluck(*fields)
       raise ArgumentError, "pluck needs at least one field" if fields.empty?
 
       names = fields.map { |field| field_name(field) }
-      rows = fetch(to_query.merge("fields" => names)).rows
+      rows = fetch_rows(to_query.merge("fields" => names)).rows
 
       plucked = rows.map do |row|
         values = names.map { |name| klass.attribute_types[name].cast(row.dig(*name.split("."))) }
@@ -547,6 +547,37 @@ module Ndb
       return NONE if values[:none]
 
       sealed_or_plain { klass.ndb_find(body) }
+    end
+
+    # The page of a narrowed relation (limit, offset, page or cursor), else
+    # every row (fetch_every).
+    def fetch_rows(body)
+      narrowed? ? fetch(body) : fetch_every(body)
+    end
+
+    # Every row of body, read with the cursor in pages of BATCH_SIZE: the
+    # daemon answers 100 rows to a search with no limit.
+    def fetch_every(body)
+      return NONE if values[:none]
+
+      rows = each_page(body) { |page_body| sealed_or_plain { klass.ndb_find(page_body) } }
+
+      PRELOADED.with(rows: rows)
+    end
+
+    # The rows of every page of body: the block runs one page body (with
+    # limit and after) and gives its page.
+    def each_page(body)
+      rows = []
+      cursor = nil
+
+      loop do
+        page = yield body.merge("limit" => BATCH_SIZE, "after" => cursor).compact
+        rows.concat(page.rows)
+        cursor = page.next
+
+        return rows unless cursor
+      end
     end
 
     def not_found
@@ -714,7 +745,7 @@ module Ndb
 
     def calculate(op, field = nil)
       key = op.to_s
-      rows = values[:none] ? [] : sealed_or_plain { klass.ndb_aggregate(aggregate_body(op, field)) }.rows
+      rows = values[:none] ? [] : each_page(aggregate_body(op, field)) { |body| sealed_or_plain { klass.ndb_aggregate(body) } }
 
       return rows.to_h { |row| [group_key(row["_id"]), row[key]] } unless values[:group].empty?
 

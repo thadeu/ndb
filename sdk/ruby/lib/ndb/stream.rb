@@ -41,6 +41,9 @@ module Ndb
     # client gives up on the answer.
     BLOCK_MARGIN = 5
 
+    # The page of a range or a rev_range with no count.
+    RANGE_PAGE = 1000
+
     attr_reader :client, :name
 
     # The time of an entry ID (its ms part), or nil for a bad ID.
@@ -184,11 +187,26 @@ module Ndb
       body
     end
 
+    # With no count, every entry (as XRANGE with no COUNT), in pages of
+    # RANGE_PAGE: the daemon answers 100 rows to a search with no limit.
+    # Each page starts after the last ID.
     def range_of(start, stop, count, order)
-      body = { query: { _id: { "$gte" => start, "$lte" => stop } }, sort: { _id: order } }
-      body[:limit] = count if count
+      low = { "$gte" => start }
+      high = { "$lte" => stop }
+      body = ->(limit) { { query: { _id: low.merge(high) }, sort: { _id: order }, limit: limit } }
 
-      entries("_search", body)
+      return entries("_search", body.call(count)) if count
+
+      out = []
+
+      loop do
+        page = entries("_search", body.call(RANGE_PAGE))
+        out.concat(page)
+
+        return out if page.size < RANGE_PAGE
+
+        order == 1 ? low = { "$gt" => page.last.id } : high = { "$lt" => page.last.id }
+      end
     end
   end
 

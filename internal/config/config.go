@@ -71,6 +71,14 @@ const DefaultPITR = "1d"
 // DefaultIdleClose is idle_close when ndb.yml does not set it.
 const DefaultIdleClose = "10m"
 
+// DefaultMaxLimit is max_limit when ndb.yml does not set it. 10 000 rows
+// of 1 KiB are a 10 MB answer.
+const DefaultMaxLimit = 10000
+
+// MinMaxLimit is the lowest max_limit: the SDKs read every row of a query
+// in pages of 1000.
+const MinMaxLimit = 1000
+
 // DefaultMemoryLimit is the Go heap soft limit when memory_limit is not set.
 const DefaultMemoryLimit = 384 << 20
 
@@ -84,6 +92,10 @@ type Config struct {
 	ReadCache     int64  `yaml:"-"`
 	ColumnCache   int64  `yaml:"-"`
 	AllowImplicit bool   `yaml:"allow_implicit"`
+
+	// MaxLimit is the most rows of one page of a _search or an _aggregate
+	// (limit, and skip + limit). A page with no limit has 100 rows.
+	MaxLimit int `yaml:"max_limit"`
 
 	// PITR is the point in time recovery window of every engine collection
 	// that does not set its own: "off", or a duration up to 7d (default 1d).
@@ -227,6 +239,7 @@ func defaults() Config {
 		AllowImplicit: true,
 		PITR:          DefaultPITR,
 		IdleClose:     DefaultIdleClose,
+		MaxLimit:      DefaultMaxLimit,
 		Collections:   map[string]catalog.Def{},
 		LogLevel:      logging.DefaultLevel,
 		LogFormat:     logging.DefaultFormat,
@@ -331,6 +344,10 @@ func Load(path string) (Config, error) {
 
 	if cfg.ColumnCache, err = parseCache(f.ColumnCache); err != nil {
 		return Config{}, fmt.Errorf("%w: column_cache: %v", ErrInvalid, err)
+	}
+
+	if cfg.MaxLimit < MinMaxLimit {
+		return Config{}, fmt.Errorf("%w: max_limit: %d is under %d", ErrInvalid, cfg.MaxLimit, MinMaxLimit)
 	}
 
 	if cfg.BlobMaxSize, err = parseSize(f.BlobMaxSize); err != nil {

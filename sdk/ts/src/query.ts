@@ -12,6 +12,11 @@ interface State {
   lookup?: Record<string, Relation>
 }
 
+// The page of all() and each() with no limit. The daemon answers 100 rows
+// to a search with no limit (and 10 000 at most), so they follow the cursor
+// in pages of 1000.
+const ALL_PAGE = 1000
+
 export class Query<F extends Fields, R = Row<F>> implements PromiseLike<R[]> {
   nextCursor = ''
 
@@ -77,10 +82,13 @@ export class Query<F extends Fields, R = Row<F>> implements PromiseLike<R[]> {
     return this.all().then(onfulfilled, onrejected)
   }
 
+  // The rows of the query: one page with a limit, every row without it
+  // (each(), in pages of ALL_PAGE).
   async all(): Promise<R[]> {
     const out: R[] = []
+    const rows = this.state.limit === undefined ? this.each() : this.rows(this.body())
 
-    for await (const row of this.rows(this.body())) {
+    for await (const row of rows) {
       out.push(row)
     }
 
@@ -127,9 +135,10 @@ export class Query<F extends Fields, R = Row<F>> implements PromiseLike<R[]> {
     return out.count
   }
 
-  // Every row, following the cursor page by page (limit is the page size).
+  // Every row, following the cursor page by page (limit is the page size;
+  // with no limit, ALL_PAGE).
   async *each(): AsyncGenerator<R> {
-    let body = this.body()
+    let body: Record<string, unknown> = { ...this.body(), limit: this.state.limit ?? ALL_PAGE }
 
     for (;;) {
       yield* this.rows(body)

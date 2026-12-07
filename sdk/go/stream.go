@@ -270,7 +270,8 @@ func (s *Stream[T]) Groups(ctx context.Context) ([]GroupInfo, error) {
 // included, in ID order (XRANGE). "-" and "+" are the lowest and the
 // highest ID; "(id" leaves that ID out. An ID with only the ms is
 // <ms>-0 as a start and <ms>-<max seq> as an end, as in Redis. count 0
-// means the default of _search. A bad ID gives ErrInvalidStreamID.
+// is every entry, as XRANGE with no COUNT. A bad ID gives
+// ErrInvalidStreamID.
 func (s *Stream[T]) Range(ctx context.Context, start, end string, count int) ([]Entry[T], error) {
 	return s.rangeOf(ctx, start, end, count, 1)
 }
@@ -293,17 +294,45 @@ func (s *Stream[T]) rangeOf(ctx context.Context, start, end string, count, order
 		return nil, err
 	}
 
-	body := map[string]any{
-		"query": map[string]any{"_id": map[string]any{lowOp: low, highOp: high}},
-		"sort":  map[string]any{"_id": order},
+	body := func(limit int) map[string]any {
+		return map[string]any{
+			"query": map[string]any{"_id": map[string]any{lowOp: low, highOp: high}},
+			"sort":  map[string]any{"_id": order},
+			"limit": limit,
+		}
 	}
 
 	if count > 0 {
-		body["limit"] = count
+		return s.rows(ctx, "_search", body(count))
 	}
 
-	return s.rows(ctx, "_search", body)
+	// count 0 is every entry, in pages of rangePage: the daemon answers 100
+	// rows to a search with no limit. Each page starts after the last ID.
+	out := []Entry[T]{}
+
+	for {
+		page, err := s.rows(ctx, "_search", body(rangePage))
+
+		if err != nil {
+			return nil, err
+		}
+
+		out = append(out, page...)
+
+		if len(page) < rangePage {
+			return out, nil
+		}
+
+		if last := page[len(page)-1].ID; order == 1 {
+			lowOp, low = "$gt", last
+		} else {
+			highOp, high = "$lt", last
+		}
+	}
 }
+
+// rangePage is the page of a Range or a RevRange with count 0.
+const rangePage = 1000
 
 // rangeBound gives the operator and the full ID of one end of a range:
 // "(id" leaves the ID out, as in Redis. An ID with only the ms gets seq as

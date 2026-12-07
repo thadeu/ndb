@@ -194,6 +194,9 @@ function trimBody(t: TrimOptions): Doc {
   return { max_len: t.maxLen, min_id: t.minId, approx: t.approx || undefined, limit: t.limit }
 }
 
+// The page of a range or a revRange with no count.
+const RANGE_PAGE = 1000
+
 // Stream is one stream of entries of type T: an append-only log with
 // consumer groups, with the behavior of Redis Streams. Nothing is sent until
 // the first call; the first append, or the first group create, makes it.
@@ -311,16 +314,39 @@ export class Stream<T = Doc> {
   }
 
   private rangeOf(start: string, end: string, count: number | undefined, order: 1 | -1): Promise<Entry<T>[]> {
-    const body: Doc = {
-      query: { _id: { $gte: start, $lte: end } },
-      sort: { _id: order },
-    }
+    return this.idRange({ $gte: start }, { $lte: end }, order, count)
+  }
+
+  // The entries whose _id is within the conditions low and high, in order.
+  // With no count, every entry (as XRANGE with no COUNT), in pages of
+  // RANGE_PAGE: the daemon answers 100 rows to a search with no limit. Each
+  // page starts after the last ID.
+  async idRange(low: Doc, high: Doc, order: 1 | -1, count?: number): Promise<Entry<T>[]> {
+    const body = (limit: number): Doc => ({ query: { _id: { ...low, ...high } }, sort: { _id: order }, limit })
 
     if (count && count > 0) {
-      body.limit = count
+      return this.rows('_search', body(count))
     }
 
-    return this.rows('_search', body)
+    const out: Entry<T>[] = []
+
+    for (;;) {
+      const page = await this.rows('_search', body(RANGE_PAGE))
+
+      out.push(...page)
+
+      if (page.length < RANGE_PAGE) {
+        return out
+      }
+
+      const last = page[page.length - 1]!.id
+
+      if (order === 1) {
+        low = { $gt: last }
+      } else {
+        high = { $lt: last }
+      }
+    }
   }
 }
 

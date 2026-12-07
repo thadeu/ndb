@@ -490,6 +490,16 @@ func (db *DB) Definition(name string) (catalog.Def, bool) {
 
 // MaxLine is the line limit of a collection: its max_line_size, or the
 // default for an unknown name.
+// MaxLimit is the most rows of one page of a _search or an _aggregate
+// (max_limit, default config.DefaultMaxLimit).
+func (db *DB) MaxLimit() int {
+	if db.cfg.MaxLimit == 0 {
+		return config.DefaultMaxLimit
+	}
+
+	return db.cfg.MaxLimit
+}
+
 func (db *DB) MaxLine(name string) int64 {
 	def, ok := db.cat.Get(name)
 

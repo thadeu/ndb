@@ -16,8 +16,8 @@ The SDKs turn each code into a typed error: Go `ndb.ErrUnknownCollection` (`erro
 | Code | HTTP | Meaning |
 |---|---|---|
 | `invalid_request` | 400 | Bad body: not JSON, unknown key, empty `docs`, a bad option. |
-| `invalid_query` | 400 | Bad `query`, `sort`, operator, date math or key. |
-| `invalid_pipeline` | 400 | Bad aggregate pipeline. |
+| `invalid_query` | 400 | Bad `query`, `sort`, operator, date math or key, or a `limit` out of 1 to `max_limit` (`skip` + `limit` too). |
+| `invalid_pipeline` | 400 | Bad aggregate pipeline, or a `limit` of its output rows out of 1 to `max_limit`. |
 | `cursor_invalid` | 400 | The `after` token is broken. |
 | `cursor_mismatch` | 400 | The token was made for another query, sort or pattern. |
 | `cursor_expired` | 400 | The snapshot of the cursor expired. |

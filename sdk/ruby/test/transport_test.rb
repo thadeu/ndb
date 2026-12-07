@@ -39,7 +39,7 @@ class TransportTest < Minitest::Test
     client.ensure_collection(@coll)
     client.bulk(@coll, (1..200).map { |i| { _id: "c#{i}", pad: "x" * 100 } })
 
-    assert_equal 200, client.search(@coll, {}).rows.size
+    assert_equal 200, client.search(@coll, { limit: 200 }).rows.size
   end
 
   def test_keep_alive_reuses_one_connection

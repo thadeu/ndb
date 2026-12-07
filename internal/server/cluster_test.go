@@ -26,7 +26,7 @@ func TestClusterByKeepsTheRowsOfOneKeyTogether(t *testing.T) {
 	expectStatus(t, call(h, "POST", "/notes/_bulk", `{"docs":[`+strings.Join(docs, ",")+`]}`), http.StatusOK)
 	expectStatus(t, call(h, "POST", "/notes-2025-01/_compact", ``), http.StatusOK)
 
-	tenant := `{"query":{"tenant":"t03"},"count":true,"explain":true}`
+	tenant := `{"query":{"tenant":"t03"},"count":true,"explain":true,"limit":10000}`
 
 	if got := explainOf(t, h, "/notes/_search", tenant)["row_groups_read"]; got != float64(4) {
 		t.Fatalf("before cluster_by, a tenant read %v row groups, want 4", got)

@@ -367,6 +367,11 @@ module Ndb
   class Query
     include Enumerable
 
+    # The page of #all and #each with no limit. The daemon answers 100 rows
+    # to a search with no limit (and 10 000 at most), so they follow the
+    # cursor in pages of 1000.
+    ALL_PAGE = 1000
+
     def initialize(collection, clauses: [], options: {})
       @collection = collection
       @clauses = clauses
@@ -399,8 +404,9 @@ module Ndb
     #   )
     def lookup(relations) = with(lookup: (@options[:lookup] || {}).merge(Ndb.deep_stringify(relations)))
 
-    # The rows of one request: one page with limit, every row without it.
-    def all = page.rows
+    # The rows of the query: one page with limit, every row without it
+    # (#each, in pages of ALL_PAGE).
+    def all = @options[:limit] ? page.rows : each.to_a
 
     def first = limit(1).all.first
 
@@ -430,11 +436,12 @@ module Ndb
       @collection.client.count(@collection.name, where)
     end
 
-    # Every row, following the cursor page by page (limit is the page size).
+    # Every row, following the cursor page by page (limit is the page size;
+    # with no limit, ALL_PAGE).
     def each(&block)
       return enum_for(:each) unless block
 
-      query = self
+      query = @options[:limit] ? self : limit(ALL_PAGE)
 
       loop do
         result = query.page

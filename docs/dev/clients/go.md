@@ -232,7 +232,8 @@ _, err = sessions.Persist(ctx, "s1")                        // PERSIST
 ## Query
 
 ```go
-// Every document: Query with no filter.
+// Every document: Query with no filter. With no Limit, All follows the
+// cursor in pages of 1000 (the daemon answers 100 rows to a body with no limit).
 all, err := calls.Query().All(ctx)
 
 rows, err := calls.
@@ -317,7 +318,7 @@ next, err := calls.Query(ndb.Eq("status", "answered")).Sort(ndb.Asc("_id")).Limi
 
 A token works only with the same `Query` and `Sort`. Another query shape returns `ErrCursorMismatch`.
 
-To walk every row, use `Each`. It follows the cursor, with `Limit` as the batch size:
+To walk every row, use `Each`. It follows the cursor, with `Limit` as the batch size (1000 with no `Limit`). `All` with no `Limit` reads every row the same way; with a `Limit` it is one page:
 
 ```go
 for call, err := range calls.Query(ndb.Eq("status", "answered")).Sort(ndb.Asc("_id")).Limit(500).Each(ctx) {
@@ -580,7 +581,7 @@ first, err := orders.Range(ctx, "-", "+", 100)   // XRANGE, oldest first
 last, err := orders.RevRange(ctx, "+", "-", 10)  // XREVRANGE, newest first
 ```
 
-- `Range(ctx, start, end, count)`: entries with an ID from `start` to `end`, both included. `"-"` and `"+"` are the lowest and the highest ID.
+- `Range(ctx, start, end, count)`: entries with an ID from `start` to `end`, both included. `"-"` and `"+"` are the lowest and the highest ID. `count` 0 gives every entry, as in Redis (in pages of 1000).
 - `"(id"` leaves that ID out, as in Redis: `orders.Range(ctx, "("+last, "+", 100)` gives the entries after `last`.
 - An ID with only the ms is `<ms>-0` as a start and `<ms>-<max seq>` as an end, as in Redis. So `"(5"` as a start leaves out `5-0` only, and `"(6"` as an end leaves out the last ID of ms 6 only.
 - A bad ID (not `<ms>` or `<ms>-<seq>` in digits, `-`, `+` or `"(id"`) returns `ErrInvalidStreamID`. The SDK checks it before it sends the request.

@@ -154,12 +154,22 @@ func (q *Query[T]) NextCursor() string {
 	return q.next
 }
 
-// All returns the rows of one request: one page with Limit, every row
-// without it. Each follows the cursor across pages.
+// allPage is the page of All and Each with no Limit. The daemon answers
+// 100 rows to a search with no limit (and 10 000 at most), so they follow
+// the cursor in pages of 1000.
+const allPage = 1000
+
+// All returns the rows of the query: one page with Limit, every row
+// without it (Each, in pages of 1000).
 func (q *Query[T]) All(ctx context.Context) ([]T, error) {
 	out := []T{}
+	rows := q.rows(ctx, q.body())
 
-	for v, err := range q.rows(ctx, q.body()) {
+	if q.limit == 0 {
+		rows = q.Each(ctx)
+	}
+
+	for v, err := range rows {
 		if err != nil {
 			return nil, err
 		}
@@ -241,11 +251,15 @@ func (q *Query[T]) Count(ctx context.Context) (int, error) {
 }
 
 // Each yields every row of the query. It follows the cursor page by page,
-// with Limit as the batch size (no limit = one request). A row that fails to
-// decode ends the iteration with that error.
+// with Limit as the batch size (no limit = pages of 1000). A row that fails
+// to decode ends the iteration with that error.
 func (q *Query[T]) Each(ctx context.Context) iter.Seq2[T, error] {
 	return func(yield func(T, error) bool) {
 		body := q.body()
+
+		if body.Limit == 0 {
+			body.Limit = allPage
+		}
 
 		for {
 			for row, err := range q.rows(ctx, body) {

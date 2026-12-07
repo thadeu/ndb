@@ -215,7 +215,8 @@ rows = calls.query(status: "answered", duration: 30..60)
 calls.query(status: "answered").first        # one row, or nil
 calls.query(status: "answered").sort(at: 1).last   # the end of the order, or nil
 calls.query(status: "answered").count        # POST /calls/_count
-calls.query.sort(_id: 1).limit(500).each { |row| puts row["_id"] }   # every row, page by page
+calls.query.sort(_id: 1).limit(500).each { |row| puts row["_id"] }   # every row, page by page (1000 with no limit)
+calls.query(status: "answered").all          # with no limit: every row, page by page
 
 page = calls.query(status: "answered").limit(50).page(count: true)
 page.rows; page.next; page.total; page.plan; page.examined
@@ -492,7 +493,7 @@ entries.first.id; entries.first.time; entries.first.doc
 orders.rev_range("+", "-", count: 10)            # XREVRANGE: newest first
 ```
 
-- `range(start = "-", stop = "+", count: nil)` gives the entries with an ID from `start` to `stop`, both included, in ID order. `rev_range(stop = "+", start = "-", count: nil)` gives them in the reverse order.
+- `range(start = "-", stop = "+", count: nil)` gives the entries with an ID from `start` to `stop`, both included, in ID order. `rev_range(stop = "+", start = "-", count: nil)` gives them in the reverse order. With no `count`, every entry, as in Redis (in pages of 1000).
 - `"-"` and `"+"` are the lowest and the highest ID. An ID without `-seq` is `<ms>-0` as a start and the last ID of that ms as an end.
 - Each item is an `Ndb::Entry`: `id`, `time` (a UTC `Time`, from the ms of the ID), `doc` (the Hash without `_id` and `_ts`), `deleted?` and `raw` (the row as the daemon sent it).
 

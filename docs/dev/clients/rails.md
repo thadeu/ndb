@@ -287,7 +287,7 @@ session.persist_ttl!         # PERSIST: removes the expiry
 
 ## Query
 
-Relations are lazy and immutable. The request goes out when you call `to_a`, `first`, `each`, `count` and so on.
+Relations are lazy and immutable. The request goes out when you call `to_a`, `first`, `each`, `count` and so on. A relation with no `limit`, `offset`, `page` or cursor loads every record, following the cursor in pages of 1000 (the daemon answers 100 rows to a search with no limit); `ids`, `pluck` and the grouped aggregates (`group(:status).count`) do the same.
 
 `to_ndb` gives the JSON body that a relation sends to the daemon (`POST /{collection}/_search`), with no request, like `to_sql` in ActiveRecord:
 

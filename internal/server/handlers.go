@@ -132,6 +132,12 @@ func (s *Server) read(w http.ResponseWriter, r *http.Request, db *engine.DB, too
 		return
 	}
 
+	if body, err = pageWindow(body, db.MaxLimit(), windowCode(r.URL.Path)); err != nil {
+		writeError(w, err)
+
+		return
+	}
+
 	began := time.Now()
 
 	page, err := run(r.Context(), body)
