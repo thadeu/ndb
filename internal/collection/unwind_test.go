@@ -267,7 +267,8 @@ func TestUnwindReadsAnArrayOfScalarsFromItsColumn(t *testing.T) {
 	run := func(c interface {
 		ParseAggregate([]byte) (*agg.Pipeline, error)
 		Aggregate(context.Context, *agg.Pipeline) (collection.Page, error)
-	}) ([]string, *collection.Explain) {
+	},
+	) ([]string, *collection.Explain) {
 		p, err := c.ParseAggregate([]byte(`{"explain":true,"limit":100,"pipeline":[{"$unwind":"$tags"},{"$group":{"_id":"$tags","n":{"$count":{}},"amount":{"$sum":"$amount"}}}]}`))
 		if err != nil {
 			t.Fatal(err)

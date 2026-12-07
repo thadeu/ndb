@@ -129,6 +129,7 @@ func TestADemotedTaskWaitsForTheForeground(t *testing.T) {
 	go func() {
 		start := time.Now()
 		_ = Step(bg, 1024)
+
 		done <- time.Since(start)
 	}()
 
@@ -207,6 +208,7 @@ func TestOnManyCPUsTheBackgroundGoesOnBesideOneForegroundTask(t *testing.T) {
 	oneCPU(t)
 
 	procs.Store(4)
+
 	MaxPause = time.Minute
 
 	bg, endBg := Start(context.Background(), nil)
@@ -223,6 +225,7 @@ func TestOnManyCPUsTheBackgroundGoesOnBesideOneForegroundTask(t *testing.T) {
 
 	go func() {
 		_ = Step(bg, 1024)
+
 		close(done)
 	}()
 

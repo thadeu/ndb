@@ -15,6 +15,7 @@ import (
 // tables alive at once would not.
 func TestPatternAggregateMergesEachTableWhenItEnds(t *testing.T) {
 	old := collection.SetPatternWorkers(1)
+
 	t.Cleanup(func() { collection.SetPatternWorkers(old) })
 
 	var cols []collection.Named

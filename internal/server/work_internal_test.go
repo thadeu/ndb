@@ -205,6 +205,7 @@ func longQuery(started chan<- struct{}, release <-chan struct{}, stepErr chan<- 
 		}
 
 		started <- struct{}{}
+
 		<-release
 	}
 }

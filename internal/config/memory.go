@@ -29,7 +29,6 @@ func MemoryLimitFor(cgroup int64) int64 {
 // a number near the largest int64.
 func CgroupMemory(v2, v1 string) int64 {
 	b, err := os.ReadFile(v2)
-
 	if err != nil {
 		b, err = os.ReadFile(v1)
 	}
