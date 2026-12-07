@@ -85,7 +85,7 @@ All keys are optional. An unknown key is `invalid_query`.
 | `query` | filter object. See [Filters](#filters). No `query` matches every document. |
 | `fields` | return only these paths (dot paths allowed). |
 | `sort` | object `field: 1` or `-1`. The key order is the sort order. The document id is always the last sort key, in the direction of the last key of `sort`. With no `sort`, the order is insertion order. |
-| `limit`, `skip` | integers. `limit` is 1 to `max_limit` (default 10 000), and 100 when absent; `skip` + `limit` is at most `max_limit`. Go further with `after`. See [Page size](http/queries.md#post-coll-search). |
+| `limit`, `skip` | integers. `limit` is 1 to `max_limit` (default 10 000), and 100 when absent; `skip` + `limit` is at most `max_limit`. Go further with `after`. See [Page size](#page-size). |
 | `after` | cursor from the previous page. See [Pagination](#pagination). |
 | `count` | add the total number of matches in header `X-Ndb-Total`. `POST /{coll}/_count` answers only the number. |
 | `versions` | add `_v`, the document version, to each row. Use it as a guard in an [update](#update-by-query). |
@@ -768,5 +768,83 @@ Both modes work on `_search` and [aggregate](aggregate.md).
 - Rows inserted during the walk do not move pages already read.
 - With `snapshot: true`, the cursor keeps one snapshot for 60 s. After that the error is `cursor_expired`.
 - An aggregate cursor runs the pipeline again for each page.
+
+### Page size
+
+One answer is one page, so a body never grows without a bound. MongoDB does the same: a `find` gives a cursor, the first batch has 101 documents and each next batch at most 16 MiB, and the driver asks for the next batches (`getMore`) while you iterate. OpenSearch gives at most 10 000 hits (`max_result_window`); after that you page with `search_after`.
+
+| | MongoDB | OpenSearch | ndb |
+|---|---|---|---|
+| Page with no limit | 101 documents, then batches of up to 16 MiB | 10 hits | 100 rows |
+| Largest page | 16 MiB a batch | 10 000 hits (`from` + `size`) | `max_limit`: 10 000 rows (`skip` + `limit`) |
+| Next page | the driver calls `getMore` | `search_after` | `after` = `X-Ndb-Next` |
+
+- A `_search` or an `_aggregate` with no `limit` answers 100 rows, and `X-Ndb-Next` when more match. Send it back as `after` for the next page; the last page has no `X-Ndb-Next`.
+- `limit` is 1 to `max_limit` (default 10 000, a key of [ndb.yml](configuration.md)), and `skip` + `limit` too. Out of it: `invalid_query` (`invalid_pipeline` for an aggregate). Go further with `after`: its cost does not grow with the depth.
+- An aggregate reads every matching document: the values of each group are exact. Only the output rows (the groups) are paged. A `$limit` stage is not cut.
+- A `per` search is not cut.
+
+**The SDKs page for you**, as a MongoDB driver. With no limit, `all` gives every row: it follows the cursor in pages of 1000. With a limit, it gives one page. `each` gives every row and keeps one page in memory at a time: use it for a large read.
+
+::: code-group
+
+```bash [HTTP]
+# 100 rows and X-Ndb-Next
+curl -i localhost:7070/calls/_search -d '{"query":{"status":"failed"}}'
+
+# the next 100
+curl -i localhost:7070/calls/_search -d '{"query":{"status":"failed"},"after":"<X-Ndb-Next>"}'
+
+# 400 invalid_query: limit is 1 to 10000: page further with after
+curl localhost:7070/calls/_search -d '{"limit":50000}'
+```
+
+```go [Go]
+all, err := calls.Query(ndb.Eq("status", "failed")).All(ctx)          // every row, in pages of 1000
+top, err := calls.Query(ndb.Eq("status", "failed")).Limit(50).All(ctx) // one page of 50
+
+// every row, one page in memory at a time
+for c, err := range calls.Query(ndb.Eq("status", "failed")).Each(ctx) {
+	// ...
+}
+
+entries, err := orders.Range(ctx, "-", "+", 0) // count 0: every entry, as XRANGE with no COUNT
+```
+
+```ruby [Ruby]
+calls.query(status: "failed").all            # every row, in pages of 1000
+calls.query(status: "failed").limit(50).all  # one page of 50
+calls.query(status: "failed").each { |row| } # every row, one page in memory at a time
+
+page = calls.query(status: "failed").limit(50).page
+page.next                                    # the cursor, nil on the last page
+calls.query(status: "failed").limit(50).after(page.next).page
+
+orders.range                                 # every entry, as XRANGE with no COUNT
+```
+
+```ruby [Rails]
+Call.where(status: "failed").to_a              # every record, in pages of 1000
+Call.where(status: "failed").limit(20).to_a    # 20
+Call.where(status: "failed").ids               # every id
+Call.group(:tenant_id).count                   # every group, even 50 000
+Call.find_each(batch_size: 500) { |call| }     # every record, one batch in memory at a time
+```
+
+```ts [TypeScript]
+const all = await calls.query({ status: 'failed' }).all()           // every row, in pages of 1000
+const top = await calls.query({ status: 'failed' }).limit(50).all() // one page of 50
+
+for await (const row of calls.query({ status: 'failed' }).each()) {
+  // every row, one page in memory at a time
+}
+
+await orders.range() // every entry, as XRANGE with no COUNT
+```
+
+:::
+
+- An aggregate in the SDKs (`aggregate`, `Aggregate`) gives one page of output rows and its `next`: ask for the next page with `after`. Rails `group(...).count` and `sum` follow the cursor and give every group.
+- `all` with no limit on a million rows still puts a million rows in the memory of the app, in 1000 requests. For a large read, use `each` (or `find_each`).
 
 Error codes are listed in [Errors](http/errors.md).
