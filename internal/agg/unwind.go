@@ -97,6 +97,28 @@ func (p *Pipeline) Unwound() bool {
 	return p.unwind != nil
 }
 
+// UnwindColumn gives the path of the array when the column engine can
+// expand the $unwind from the column of the array, with no document: there
+// is no $match after it and no includeArrayIndex, and no group path is
+// inside the array or holds it.
+func (p *Pipeline) UnwindColumn() (string, bool) {
+	u := p.unwind
+
+	if u == nil || u.match != nil || u.index != "" || p.group == nil {
+		return "", false
+	}
+
+	path := strings.Join(u.path, ".")
+
+	for _, gp := range p.group.paths {
+		if strings.HasPrefix(gp, path+".") || strings.HasPrefix(path, gp+".") {
+			return "", false
+		}
+	}
+
+	return path, true
+}
+
 // UnwindPaths are the document paths that Expand reads besides Paths: the
 // array, and the fields of the $match after the $unwind.
 func (p *Pipeline) UnwindPaths() []string {

@@ -1,6 +1,7 @@
 package collection_test
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"math/rand/v2"
@@ -8,7 +9,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/thadeu/ndb/internal/agg"
 	"github.com/thadeu/ndb/internal/catalog"
+	"github.com/thadeu/ndb/internal/collection"
 )
 
 // The rows of an $unwind pipeline must be the ones a script gets when it
@@ -171,4 +174,175 @@ func TestUnwindGivesTheRowsOfAHandExpansion(t *testing.T) {
 
 	write(800, 1200)
 	check("sealed and memtable")
+}
+
+// An $unwind of an array of scalars reads the array from its column: the
+// rows are those of a hand expansion, in the memtable and in segments, and
+// a segment whose arrays are all scalars fetches no document.
+func TestUnwindReadsAnArrayOfScalarsFromItsColumn(t *testing.T) {
+	r := rand.New(rand.NewPCG(7, 11))
+	pool := []string{"vip", "anual", "urgente", "retido"}
+
+	type note struct {
+		ID     string `json:"_id"`
+		Status string `json:"status"`
+		Amount int    `json:"amount"`
+		Tags   any    `json:"tags,omitempty"`
+	}
+
+	gen := func(i int, clean bool) note {
+		n := note{ID: fmt.Sprintf("n%05d", i), Status: []string{"issued", "failed"}[r.IntN(2)], Amount: 1 + r.IntN(100)}
+		tags := make([]string, 1+r.IntN(3))
+
+		for k := range tags {
+			tags[k] = pool[r.IntN(len(pool))]
+		}
+
+		n.Tags = tags
+
+		if clean {
+			return n
+		}
+
+		switch r.IntN(6) {
+		case 0:
+			n.Tags = nil
+		case 1:
+			n.Tags = []string{}
+		case 2:
+			n.Tags = "solo"
+		case 3:
+			n.Tags = []any{"vip", map[string]any{"x": 1}}
+		}
+
+		return n
+	}
+
+	want := func(notes []note) []string {
+		type sum struct{ n, amount int }
+
+		by := map[string]*sum{}
+
+		for _, n := range notes {
+			var tags []any
+
+			switch v := n.Tags.(type) {
+			case []string:
+				for _, s := range v {
+					tags = append(tags, s)
+				}
+			case []any:
+				tags = v
+			case string:
+				tags = []any{v}
+			}
+
+			for _, tag := range tags {
+				key := fmt.Sprint(tag)
+
+				if _, ok := tag.(map[string]any); ok {
+					key = "map[x:1]"
+				}
+
+				if by[key] == nil {
+					by[key] = &sum{}
+				}
+
+				by[key].n++
+				by[key].amount += n.Amount
+			}
+		}
+
+		var out []string
+
+		for k, s := range by {
+			out = append(out, fmt.Sprintf("%s n=%d amount=%d", k, s.n, s.amount))
+		}
+
+		slices.Sort(out)
+
+		return out
+	}
+
+	run := func(c interface {
+		ParseAggregate([]byte) (*agg.Pipeline, error)
+		Aggregate(context.Context, *agg.Pipeline) (collection.Page, error)
+	}) ([]string, *collection.Explain) {
+		p, err := c.ParseAggregate([]byte(`{"explain":true,"limit":100,"pipeline":[{"$unwind":"$tags"},{"$group":{"_id":"$tags","n":{"$count":{}},"amount":{"$sum":"$amount"}}}]}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		page, err := c.Aggregate(ctx, p)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		var out []string
+
+		for _, row := range page.Rows {
+			var m map[string]any
+
+			if err := json.Unmarshal(row, &m); err != nil {
+				t.Fatal(err)
+			}
+
+			out = append(out, fmt.Sprintf("%v n=%v amount=%v", m["_id"], m["n"], m["amount"]))
+		}
+
+		slices.Sort(out)
+
+		return out, page.Explain
+	}
+
+	for _, clean := range []bool{true, false} {
+		c := openData(t, t.TempDir(), catalog.Def{Name: "notes"})
+
+		var notes []note
+
+		insert := func(from, to int) {
+			docs := make([][]byte, 0, to-from)
+
+			for i := from; i < to; i++ {
+				n := gen(i, clean)
+				raw, _ := json.Marshal(n)
+
+				docs = append(docs, raw)
+				notes = append(notes, n)
+			}
+
+			if _, err := c.Insert(ctx, docs...); err != nil {
+				t.Fatal(err)
+			}
+		}
+
+		check := func(stage string) *collection.Explain {
+			got, ex := run(c)
+
+			if w := want(notes); !slices.Equal(got, w) {
+				t.Fatalf("clean %v, %s:\n got %s\nwant %s", clean, stage, strings.Join(got, "; "), strings.Join(w, "; "))
+			}
+
+			return ex
+		}
+
+		insert(0, 3000)
+		waitReady(t, c)
+		check("memtable")
+
+		if err := c.Seal(); err != nil {
+			t.Fatal(err)
+		}
+
+		ex := check("sealed")
+
+		if clean && ex.RawFetched != 0 {
+			t.Fatalf("an array of scalars fetched %d documents, want 0", ex.RawFetched)
+		}
+
+		insert(3000, 3500)
+		check("sealed and memtable")
+
+		c.Close()
+	}
 }

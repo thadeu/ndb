@@ -148,7 +148,7 @@ Notes:
 - `$first` and `$last` follow the order of the documents, then of the elements.
 - The path goes through objects only (`$order.items`), not through another array.
 - One `$unwind` per pipeline, before `$group`. A pipeline with `$unwind` needs a `$group`. Else `400 invalid_pipeline`.
-- The array is read from the document, not from a column. An `$unwind` on many documents is slower than a group on a plain field: filter first.
+- An array of scalars (`"tags": ["vip", "anual"]`) is read from its column, like a plain field: in a segment, the documents are not read (`raw_fetched` stays 0). The array is read from the document when it holds objects, when a `$match` comes after the `$unwind`, with `includeArrayIndex`, or when a group path is inside the array (`$items.sku`): such an `$unwind` on many documents is slower than a group on a plain field, so filter first.
 
 ## Group key
 

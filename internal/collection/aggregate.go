@@ -219,6 +219,8 @@ func (c *Collection) aggSegment(ctx context.Context, p *agg.Pipeline, s segSnap,
 		at[k] = sc.index(path)
 	}
 
+	ua := unwindAt(p, sc)
+
 	sc.paths = pathsByIndex(sc.at)
 
 	part := aggPart{tbl: p.NewTable(budget)}
@@ -289,8 +291,19 @@ func (c *Collection) aggSegment(ctx context.Context, p *agg.Pipeline, s segSnap,
 				pos.ID = rows.IDs[i]
 			}
 
-			// An $unwind reads the array from the document, not from the
-			// columns.
+			if ua.at >= 0 {
+				done, err := ua.expand(p, st, at, groupPaths, vals, part.tbl, pos)
+				if err != nil {
+					return aggPart{}, err
+				}
+
+				if done {
+					continue
+				}
+			}
+
+			// An $unwind the column cannot answer reads the array from the
+			// document.
 			if p.Unwound() {
 				if err := st.decode(); err != nil {
 					return aggPart{}, err
@@ -320,6 +333,63 @@ func (c *Collection) aggSegment(ctx context.Context, p *agg.Pipeline, s segSnap,
 	part.ex.RawFetched += sc.p.ex.RawFetched
 
 	return part, nil
+}
+
+// colUnwind is an $unwind that the column of its array expands: at is the
+// index of the column (-1 for none), and in the group paths the indexes of
+// the array path.
+type colUnwind struct {
+	path string
+	at   int
+	in   []int
+}
+
+func unwindAt(p *agg.Pipeline, sc *segScan) colUnwind {
+	path, ok := p.UnwindColumn()
+
+	if !ok {
+		return colUnwind{at: -1}
+	}
+
+	u := colUnwind{path: path, at: sc.index(path)}
+
+	for k, gp := range p.Paths() {
+		if gp == path {
+			u.in = append(u.in, k)
+		}
+	}
+
+	return u
+}
+
+// expand adds the rows of the $unwind of one row from the cell of its
+// array: one row per element, or one for a scalar. done is false when the
+// cell cannot answer (missing, null, an empty array, objects); then the
+// document answers.
+func (u colUnwind) expand(p *agg.Pipeline, st *rowState, at []int, paths []string, vals []query.Value, tbl *agg.Table, pos query.Pos) (bool, error) {
+	cell := st.rows.Cells[u.at].At(st.i)
+
+	if !cell.Known || len(cell.Vals) == 0 {
+		return false, nil
+	}
+
+	if err := fillValues(p, st, at, paths, vals); err != nil {
+		return false, err
+	}
+
+	for elem, s := range cell.Vals {
+		v := query.FromJSON(rawOf(s), p.IsTime(u.path))
+
+		for _, k := range u.in {
+			vals[k] = v
+		}
+
+		if err := tbl.AddElem(vals, pos, elem); err != nil {
+			return false, err
+		}
+	}
+
+	return true, nil
 }
 
 // addRows adds the document m to the table: one row, or the rows of the
