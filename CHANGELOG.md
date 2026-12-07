@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.35.0] - 2026-12-07
+
 ### Added
 
 - **Sorted pages read in index order (Top-N).** A search with a `limit` whose first `sort` field is `_id`, an indexed field, or the field after the equality fields of a compound index (`"tenant_id,issued_at"` for `tenant_id = x, sort issued_at -1`) reads each segment in index order and stops at the end of the page. Each page of an `after` cursor costs the same. On 536k notes and 1 vCPU, the console list (50 rows of one tenant, newest first) went from 240 ms to 4 ms, and 16 clients from 4 to 222 lists/s. A cursor walk of 20 pages of 1000 went from 41 s to 0.5 s. `explain` shows the index in `ordered`. Answers are the same as before.
@@ -911,7 +913,8 @@ First release.
 - Release tooling: static binaries for Linux and macOS, multi-arch image at `ghcr.io/thadeu/ndb`.
 - Docs in `docs/dev/`, a docs site, and deploy examples (single VM, cross-VM with WireGuard).
 
-[Unreleased]: https://github.com/thadeu/ndb/compare/v1.34.0...HEAD
+[Unreleased]: https://github.com/thadeu/ndb/compare/v1.35.0...HEAD
+[1.35.0]: https://github.com/thadeu/ndb/compare/v1.34.0...v1.35.0
 [1.34.0]: https://github.com/thadeu/ndb/compare/v1.33.0...v1.34.0
 [1.33.0]: https://github.com/thadeu/ndb/compare/v1.32.0...v1.33.0
 [1.32.0]: https://github.com/thadeu/ndb/compare/v1.31.1...v1.32.0
