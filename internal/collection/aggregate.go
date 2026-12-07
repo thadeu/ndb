@@ -3,6 +3,7 @@ package collection
 import (
 	"context"
 	"slices"
+	"sync"
 
 	"github.com/thadeu/ndb/internal/agg"
 	"github.com/thadeu/ndb/internal/prio"
@@ -14,7 +15,9 @@ import (
 // planner as a find: an id or index plan gives candidate entries, a scan
 // gives the memtable entries and the live rows of each segment (scan.go).
 // Each unit (the candidates, one segment) fills its own group table on the
-// bounded pool, and the tables are merged in unit order.
+// bounded pool, and each table merges into the result when its unit ends
+// (foldAgg); $first and $last compare positions, so the order of the merges
+// does not change the answer.
 //
 // The row engine (candidates, memtable) reads the values of the group paths
 // from the decoded document. The column engine (segments) reads only the
@@ -106,7 +109,7 @@ func (c *Collection) aggTable(ctx context.Context, p *agg.Pipeline, budget *agg.
 
 	segs := splitSegs(src.segs, c.scanWorkers)
 
-	parts, err := runPool(ctx, c.scanWorkers, 1+len(segs), func(i int) (aggPart, error) {
+	all, exs, err := foldAgg(ctx, c.scanWorkers, 1+len(segs), func(i int) (aggPart, error) {
 		if i == 0 {
 			return c.aggCands(ctx, p, src, budget)
 		}
@@ -117,38 +120,51 @@ func (c *Collection) aggTable(ctx context.Context, p *agg.Pipeline, budget *agg.
 		return aggPart{}, "", err
 	}
 
-	countSegments(segs, func(i int) int { return parts[i+1].ex.RowGroupsRead }, &parts[0].ex)
+	countSegments(segs, func(i int) int { return exs[i+1].RowGroupsRead }, &exs[0])
 
-	tbl, matched, ex, err := mergeAgg(parts)
-	if err != nil {
-		return aggPart{}, "", err
+	for _, ex := range exs {
+		all.ex.add(ex)
 	}
 
-	return aggPart{tbl: tbl, matched: matched, ex: ex}, src.plan, nil
+	return all, src.plan, nil
 }
 
-func mergeAgg(parts []aggPart) (*agg.Table, int, Explain, error) {
+// foldAgg runs n units on workers goroutines and merges the table of each
+// unit into one as soon as the unit ends: the groups it shares with the
+// others give their memory back to the budget at once, so a query holds
+// one table and the tables of the units still running, not n tables. It
+// gives the explain of each unit.
+func foldAgg(ctx context.Context, workers, n int, unit func(i int) (aggPart, error)) (aggPart, []Explain, error) {
 	var (
-		matched int
-		ex      Explain
+		mu  sync.Mutex
+		all aggPart
 	)
 
-	base := parts[0].tbl
+	exs := make([]Explain, n)
 
-	for i, part := range parts {
-		matched += part.matched
-		ex.add(part.ex)
-
-		if i == 0 {
-			continue
+	_, err := runPool(ctx, workers, n, func(i int) (struct{}, error) {
+		part, err := unit(i)
+		if err != nil {
+			return struct{}{}, err
 		}
 
-		if err := base.Merge(part.tbl); err != nil {
-			return nil, 0, Explain{}, err
-		}
-	}
+		exs[i] = part.ex
 
-	return base, matched, ex, nil
+		mu.Lock()
+		defer mu.Unlock()
+
+		all.matched += part.matched
+
+		if all.tbl == nil {
+			all.tbl = part.tbl
+
+			return struct{}{}, nil
+		}
+
+		return struct{}{}, all.tbl.Merge(part.tbl)
+	})
+
+	return all, exs, err
 }
 
 // aggCands is the row engine: it matches the candidate entries and adds the

@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/thadeu/ndb/internal/agg"
+	"github.com/thadeu/ndb/internal/prio"
 	"github.com/thadeu/ndb/internal/query"
 )
 
@@ -102,7 +103,7 @@ func FindMany(ctx context.Context, pattern string, cols []Named, body []byte) (P
 	if order := timeOrder(q, cols, read, spans, after, afterIn != ""); order != nil {
 		parts, read, err = readInTimeOrder(q, order, spans, readOne, &ex)
 	} else {
-		parts, err = runPool(ctx, patternWorkers, len(read), func(k int) (part, error) { return readOne(read[k]) })
+		parts, err = runPool(ctx, readWorkers(), len(read), func(k int) (part, error) { return readOne(read[k]) })
 	}
 
 	if err != nil {
@@ -185,9 +186,16 @@ func materializeAcross(q *query.Query, rows []patternRow, ex *Explain) error {
 	return nil
 }
 
-// patternWorkers is how many collections of a pattern (or partitions) one
+// patternWorkers is the most collections of a pattern (or partitions) one
 // read runs at once. Each one also runs its own units (ScanWorkers).
-const patternWorkers = 4
+var patternWorkers = 4
+
+// readWorkers is patternWorkers, but no more than the CPUs: on one CPU four
+// collections at once take as long as one after the other, and hold four
+// group tables.
+func readWorkers() int {
+	return max(min(patternWorkers, int(prio.CPUs())), 1)
+}
 
 // AggregateMany runs a pipeline over cols: one group table per collection,
 // merged, then the stages after the group stage.
@@ -221,7 +229,7 @@ func AggregateMany(ctx context.Context, cols []Named, body []byte) (Page, error)
 
 	read := inTime(qs, cols, spansFor(qs, cols), &skipped)
 
-	parts, err := runPool(ctx, patternWorkers, len(read), func(k int) (aggPart, error) {
+	all, exs, err := foldAgg(ctx, readWorkers(), len(read), func(k int) (aggPart, error) {
 		part, _, err := cols[read[k]].C.aggTable(ctx, ps[read[k]], budget)
 
 		return part, err
@@ -230,10 +238,8 @@ func AggregateMany(ctx context.Context, cols []Named, body []byte) (Page, error)
 		return Page{}, err
 	}
 
-	var all aggPart
-
-	for _, part := range parts {
-		all = joinAgg(all, part)
+	for _, ex := range exs {
+		all.ex.add(ex)
 	}
 
 	if all.tbl == nil {
@@ -243,19 +249,6 @@ func AggregateMany(ctx context.Context, cols []Named, body []byte) (Page, error)
 	all.ex.Collections, all.ex.CollectionsSkipped = len(read), skipped.CollectionsSkipped
 
 	return finishAgg(p, all, "pattern")
-}
-
-func joinAgg(all, part aggPart) aggPart {
-	if all.tbl == nil {
-		return part
-	}
-
-	_ = all.tbl.Merge(part.tbl)
-
-	all.matched += part.matched
-	all.ex.add(part.ex)
-
-	return all
 }
 
 func parseEach(cols []Named, body []byte) ([]*query.Query, error) {

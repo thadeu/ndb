@@ -239,6 +239,6 @@ How many distinct callers each customer had, and which hangup causes:
 
 ## Limits
 
-- The group table is limited in memory. Over the limit the answer is `group_limit_exceeded` (HTTP 422): add a `$match` or use fewer group keys.
+- The group table is limited in memory. Over the limit the answer is `group_limit_exceeded` (HTTP 422): add a `$match` or use fewer group keys. Each segment and each partition fills its own table, and a table merges into the result as soon as its part ends: the groups it shares with the result give their memory back, so a query holds the result and the tables of the parts still running (one per CPU), not one table per part.
 - An aggregate cursor runs the pipeline again for each page.
 - A bad pipeline is `400 invalid_pipeline`. See [Errors](http/errors.md) for every code.

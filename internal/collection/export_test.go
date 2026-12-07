@@ -9,6 +9,15 @@ import (
 	"strings"
 )
 
+// SetPatternWorkers sets how many collections a pattern read runs at once,
+// and gives back the old value.
+func SetPatternWorkers(n int) int {
+	old := patternWorkers
+	patternWorkers = n
+
+	return old
+}
+
 // SetBuildGate makes the background index build call g before each chunk.
 // Set it before EnsureIndex.
 func SetBuildGate(c *Collection, g func()) {
