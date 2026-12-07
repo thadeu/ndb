@@ -48,7 +48,16 @@ func TestParseUnixMode(t *testing.T) {
 // A socket that answers belongs to a running ndb: a second daemon does not
 // remove it (that daemon would become unreachable). A dead one is removed.
 func TestRemoveStaleSocketKeepsALiveOne(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "ndb.sock")
+	// A unix socket path is at most 104 bytes on macOS: t.TempDir() is
+	// longer there, so the test makes a short dir of its own.
+	dir, err := os.MkdirTemp("", "ndbs")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { os.RemoveAll(dir) })
+
+	path := filepath.Join(dir, "ndb.sock")
 
 	live, err := net.Listen("unix", path)
 	if err != nil {
