@@ -1,6 +1,8 @@
 package server_test
 
 import (
+	"encoding/json"
+	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -169,5 +171,126 @@ func TestPeriodNames(t *testing.T) {
 		if got := engine.PeriodOf(by, at); got != want {
 			t.Fatalf("%s = %s, want %s", by, got, want)
 		}
+	}
+}
+
+// seedYear puts 360 calls in 12 monthly partitions of 2025, one call every
+// day at noon (ts unique), and moves call d000 (January) to July with an
+// update: it stays in calls-2025-01.
+func seedYear(t *testing.T) (http.Handler, []string) {
+	t.Helper()
+
+	_, h := newHandler(t)
+
+	expectStatus(t, call(h, "PUT", "/calls", `{"time":"ts","indexes":["status"],"partition_by":"month"}`), http.StatusOK)
+
+	start := time.Date(2025, 1, 1, 12, 0, 0, 0, time.UTC)
+	docs := make([]string, 0, 360)
+
+	type at struct {
+		id string
+		ts time.Time
+	}
+
+	var all []at
+
+	for i := range 360 {
+		ts := start.AddDate(0, 0, i)
+		id := fmt.Sprintf("d%03d", i)
+		status := []string{"answered", "missed", "failed"}[i%3]
+
+		docs = append(docs, fmt.Sprintf(`{"_id":%q,"ts":%q,"status":%q}`, id, ts.Format(time.RFC3339), status))
+		all = append(all, at{id, ts})
+	}
+
+	expectStatus(t, call(h, "POST", "/calls/_bulk", `{"docs":[`+strings.Join(docs, ",")+`]}`), http.StatusOK)
+
+	for _, p := range []string{"calls-2025-01", "calls-2025-02", "calls-2025-06"} {
+		expectStatus(t, call(h, "POST", "/"+p+"/_compact", ``), http.StatusOK)
+	}
+
+	moved := time.Date(2025, 7, 15, 0, 0, 0, 0, time.UTC)
+
+	expectStatus(t, call(h, "POST", "/calls/_update/d000", `{"update":{"$set":{"ts":"`+moved.Format(time.RFC3339)+`"}}}`), http.StatusOK)
+
+	all[0].ts = moved
+
+	slices.SortFunc(all, func(a, b at) int { return b.ts.Compare(a.ts) })
+
+	byTimeDesc := make([]string, len(all))
+
+	for i, a := range all {
+		byTimeDesc[i] = a.id
+	}
+
+	return h, byTimeDesc
+}
+
+func explainOf(t *testing.T, h http.Handler, path, body string) map[string]any {
+	t.Helper()
+
+	rec := call(h, "POST", path, body)
+
+	expectStatus(t, rec, http.StatusOK)
+
+	var ex map[string]any
+
+	if err := json.Unmarshal([]byte(rec.Header().Get("X-Ndb-Explain")), &ex); err != nil {
+		t.Fatalf("explain %q: %v", rec.Header().Get("X-Ndb-Explain"), err)
+	}
+
+	return ex
+}
+
+func TestPartitionReadsSkipThePeriodsATimeRangeRulesOut(t *testing.T) {
+	h, _ := seedYear(t)
+
+	july := `"ts":{"$gte":"2025-07-01T00:00:00Z","$lt":"2025-08-01T00:00:00Z"}`
+
+	if got := strings.TrimSpace(call(h, "POST", "/calls/_count", `{"query":{`+july+`}}`).Body.String()); got != `{"count":32}` {
+		t.Fatalf("july count = %s, want 32 (31 days and the moved call)", got)
+	}
+
+	ex := explainOf(t, h, "/calls/_search", `{"query":{`+july+`},"count":true,"explain":true}`)
+
+	if ex["collections"] != 2.0 || ex["collections_skipped"] != 10.0 {
+		t.Fatalf("july read %v partitions and skipped %v, want 2 (july and january, which holds the moved call) and 10", ex["collections"], ex["collections_skipped"])
+	}
+
+	agg := call(h, "POST", "/calls/_aggregate", `{"pipeline":[{"$match":{`+july+`}},{"$group":{"_id":null,"n":{"$count":{}}}}]}`).Body.String()
+
+	if !strings.Contains(agg, `"n":32`) {
+		t.Fatalf("july aggregate = %s", agg)
+	}
+
+	if got := strings.TrimSpace(call(h, "POST", "/calls-*/_count", `{"query":{"ts":{"$gte":"2026-01-01T00:00:00Z"}}}`).Body.String()); got != `{"count":0}` {
+		t.Fatalf("2026 count = %s", got)
+	}
+}
+
+func TestPartitionReadsInTimeOrderStopEarly(t *testing.T) {
+	h, byTimeDesc := seedYear(t)
+
+	if got := ids(walk(t, h, "/calls/_search", `{"sort":{"ts":-1},"limit":25}`)); !slices.Equal(got, byTimeDesc) {
+		t.Fatalf("desc pages: %d rows, first %v", len(got), got[:min(len(got), 6)])
+	}
+
+	byTimeAsc := slices.Clone(byTimeDesc)
+	slices.Reverse(byTimeAsc)
+
+	if got := ids(walk(t, h, "/calls-*/_search", `{"sort":{"ts":1},"limit":25}`)); !slices.Equal(got, byTimeAsc) {
+		t.Fatalf("asc pages: %d rows, first %v", len(got), got[:min(len(got), 6)])
+	}
+
+	ex := explainOf(t, h, "/calls/_search", `{"query":{"status":"missed"},"sort":{"ts":-1},"limit":5,"explain":true}`)
+
+	if ex["collections"] != 1.0 {
+		t.Fatalf("the newest 5 read %v partitions, want 1", ex["collections"])
+	}
+
+	rows := rowsOf(t, call(h, "POST", "/calls/_search", `{"query":{"status":"missed"},"sort":{"ts":-1},"limit":5,"count":true}`).Body.String())
+
+	if len(rows) != 5 {
+		t.Fatalf("count page = %d rows", len(rows))
 	}
 }

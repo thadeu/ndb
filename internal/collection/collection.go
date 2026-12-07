@@ -165,6 +165,10 @@ type Collection struct {
 	memBytes int64
 	tombs    map[string]uint64
 
+	// mem is the time span of the memtable writes (timespan.go), guarded
+	// by mu.
+	mem memSpan
+
 	seal    *sealer
 	shared  *Shared
 	sweep   *job

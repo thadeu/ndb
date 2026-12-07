@@ -103,7 +103,7 @@ The answer is the rows: a JSON array, or NDJSON with `Accept: application/x-ndjs
 | `X-Ndb-Examined` | candidate rows whose `query` was evaluated. |
 | `X-Ndb-Total` | only with `count: true`. |
 | `X-Ndb-Took-Ms` | time spent by the daemon. |
-| `X-Ndb-Explain` | only with `explain: true`. JSON with `segments_read`, `segments_skipped`, `row_groups_read`, `row_groups_skipped`, `rows_read`, `rows_matched`, `raw_fetched`, `cache_hits`, and `ordered` (the index a sorted page read in order, if one did). |
+| `X-Ndb-Explain` | only with `explain: true`. JSON with `segments_read`, `segments_skipped`, `row_groups_read`, `row_groups_skipped`, `rows_read`, `rows_matched`, `raw_fetched`, `cache_hits`, `ordered` (the index a sorted page read in order, if one did), and on a [collection pattern](#collection-patterns) `collections` and `collections_skipped` (the collections a time condition or a sort by time left out). |
 
 ## Lookup
 

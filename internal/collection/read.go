@@ -76,6 +76,12 @@ type Explain struct {
 	// Ordered is the key file a sorted page read in order (ordered.go):
 	// _id, an index, or none.
 	Ordered string `json:"ordered,omitempty"`
+
+	// Collections and CollectionsSkipped are the collections (partitions)
+	// a pattern read read, and the ones its time range or its sort by time
+	// left out.
+	Collections        int `json:"collections,omitempty"`
+	CollectionsSkipped int `json:"collections_skipped,omitempty"`
 }
 
 func (e *Explain) add(o Explain) {
@@ -209,6 +215,13 @@ func (c *Collection) applyDurable(op wal.Op, tx uint64) {
 
 	c.dirtied()
 
+	var curDoc map[string]any
+
+	if c.def.Time != "" && cur != nil {
+		curDoc = c.decodeEntry(cur)
+		c.mem.add(query.Elements(curDoc, c.def.Time, true))
+	}
+
 	if len(c.rd.idx) == 0 {
 		return
 	}
@@ -221,7 +234,9 @@ func (c *Collection) applyDurable(op wal.Op, tx uint64) {
 		oldDoc = c.decodeEntry(old)
 	}
 
-	curDoc := c.decodeEntry(cur)
+	if curDoc == nil {
+		curDoc = c.decodeEntry(cur)
+	}
 
 	for _, s := range c.rd.idx {
 		if oldDoc != nil {

@@ -78,7 +78,7 @@ func FindMany(ctx context.Context, pattern string, cols []Named, body []byte) (P
 		}
 	}()
 
-	parts, err := runPool(ctx, patternWorkers, len(cols), func(i int) (part, error) {
+	readOne := func(i int) (part, error) {
 		cur, hasCur, done := startIn(q, cols[i].Name, after, afterIn)
 		if done && !q.Count {
 			return part{}, nil
@@ -92,14 +92,28 @@ func FindMany(ctx context.Context, pattern string, cols []Named, body []byte) (P
 		}
 
 		return p, err
-	})
+	}
+
+	spans := spansFor(qs, cols)
+	read := inTime(qs, cols, spans, &ex)
+
+	var parts []part
+
+	if order := timeOrder(q, cols, read, spans, after, afterIn != ""); order != nil {
+		parts, read, err = readInTimeOrder(q, order, spans, readOne, &ex)
+	} else {
+		parts, err = runPool(ctx, patternWorkers, len(read), func(k int) (part, error) { return readOne(read[k]) })
+	}
+
 	if err != nil {
 		return Page{}, err
 	}
 
-	for i, p := range parts {
+	ex.Collections = len(read)
+
+	for k, p := range parts {
 		for _, r := range p.rows {
-			rows = append(rows, patternRow{row: r, coll: cols[i].Name})
+			rows = append(rows, patternRow{row: r, coll: cols[read[k]].Name})
 		}
 
 		total += p.total
@@ -197,8 +211,18 @@ func AggregateMany(ctx context.Context, cols []Named, body []byte) (Page, error)
 
 	budget := cols[0].C.budget()
 
-	parts, err := runPool(ctx, patternWorkers, len(cols), func(i int) (aggPart, error) {
-		part, _, err := cols[i].C.aggTable(ctx, ps[i], budget)
+	qs := make([]*query.Query, len(cols))
+
+	for i := range ps {
+		qs[i] = ps[i].Query
+	}
+
+	var skipped Explain
+
+	read := inTime(qs, cols, spansFor(qs, cols), &skipped)
+
+	parts, err := runPool(ctx, patternWorkers, len(read), func(k int) (aggPart, error) {
+		part, _, err := cols[read[k]].C.aggTable(ctx, ps[read[k]], budget)
 
 		return part, err
 	})
@@ -211,6 +235,12 @@ func AggregateMany(ctx context.Context, cols []Named, body []byte) (Page, error)
 	for _, part := range parts {
 		all = joinAgg(all, part)
 	}
+
+	if all.tbl == nil {
+		all.tbl = p.NewTable(budget)
+	}
+
+	all.ex.Collections, all.ex.CollectionsSkipped = len(read), skipped.CollectionsSkipped
 
 	return finishAgg(p, all, "pattern")
 }
@@ -390,4 +420,192 @@ func withoutField(doc json.RawMessage, key string) json.RawMessage {
 	}
 
 	return out
+}
+
+// colSpan is the time span of one collection of a pattern read.
+type colSpan struct {
+	lo, hi int64
+	ok     bool
+}
+
+// usesTime tells if q has a condition or a first sort key on the time field
+// of n: only then a read needs the span of the collection.
+func usesTime(q *query.Query, n Named) bool {
+	field := n.C.def.Time
+
+	if q == nil || field == "" {
+		return false
+	}
+
+	if len(q.Sort) > 0 && q.Sort[0].Path == field {
+		return true
+	}
+
+	for _, cd := range q.Indexable() {
+		if cd.Path == field && allTimes(cd.Vals) {
+			return true
+		}
+	}
+
+	return false
+}
+
+// spansFor reads the time span of each collection, or gives nil when the
+// queries do not use time.
+func spansFor(qs []*query.Query, cols []Named) []colSpan {
+	need := false
+
+	for i := range cols {
+		need = need || usesTime(qs[i], cols[i])
+	}
+
+	if !need {
+		return nil
+	}
+
+	spans := make([]colSpan, len(cols))
+
+	for i, n := range cols {
+		spans[i].lo, spans[i].hi, spans[i].ok = n.C.TimeSpan()
+	}
+
+	return spans
+}
+
+// inTime is the indexes of the collections to read: the ones whose time
+// span a time condition of their query allows. It counts the others in
+// ex.CollectionsSkipped.
+func inTime(qs []*query.Query, cols []Named, spans []colSpan, ex *Explain) []int {
+	read := make([]int, 0, len(cols))
+
+	for i, n := range cols {
+		if spans != nil && timeExcluded(qs[i], n, spans[i]) {
+			ex.CollectionsSkipped++
+
+			continue
+		}
+
+		read = append(read, i)
+	}
+
+	return read
+}
+
+// timeExcluded tells if no document of n can match the time conditions of
+// q: its span is empty, or out of a condition.
+func timeExcluded(q *query.Query, n Named, s colSpan) bool {
+	if q == nil || !s.ok {
+		return false
+	}
+
+	z := timeZone{lo: s.lo, hi: s.hi, ok: true}
+
+	for _, cd := range q.Indexable() {
+		if cd.Path == n.C.def.Time && allTimes(cd.Vals) && timeExcludes(z, cd) {
+			return true
+		}
+	}
+
+	return false
+}
+
+// timeOrder is the collections of read in the order of a sort by their time
+// field (ascending: by earliest instant; descending: by latest), without
+// the ones the cursor already passed, or nil when the read cannot go in
+// that order: a count, a per, no limit, a sort on another field, or a
+// collection with no span.
+func timeOrder(q *query.Query, cols []Named, read []int, spans []colSpan, after query.Pos, hasAfter bool) []int {
+	if spans == nil || len(q.Sort) == 0 || q.Count || q.Per != nil || q.Limit <= 0 {
+		return nil
+	}
+
+	desc := q.Sort[0].Desc
+	order := make([]int, 0, len(read))
+
+	for _, i := range read {
+		s := spans[i]
+
+		if !s.ok || cols[i].C.def.Time != q.Sort[0].Path {
+			return nil
+		}
+
+		if s.lo > s.hi {
+			continue
+		}
+
+		if hasAfter && len(after.Keys) > 0 && after.Keys[0].Kind == query.Time {
+			t := after.Keys[0].Int
+
+			if !desc && s.hi < t || desc && s.lo > t {
+				continue
+			}
+		}
+
+		order = append(order, i)
+	}
+
+	slices.SortStableFunc(order, func(a, b int) int {
+		if desc {
+			return cmp.Compare(spans[b].hi, spans[a].hi)
+		}
+
+		return cmp.Compare(spans[a].lo, spans[b].lo)
+	})
+
+	return order
+}
+
+// readInTimeOrder reads the collections one at a time in time order and
+// stops once the page is full and the next collection holds no instant
+// that sorts before its last row: a page of the newest calls reads the
+// newest partitions only. A row whose key is not a time turns the stop
+// off. It gives the parts and the collections read.
+func readInTimeOrder(q *query.Query, order []int, spans []colSpan, readOne func(int) (part, error), ex *Explain) ([]part, []int, error) {
+	desc := q.Sort[0].Desc
+	need := q.Skip + q.Limit + 1
+
+	var (
+		parts []part
+		read  []int
+		times []int64
+	)
+
+	canStop := true
+
+	for k, i := range order {
+		if canStop && len(times) >= need {
+			slices.Sort(times)
+
+			last := times[need-1]
+
+			if desc {
+				last = times[len(times)-need]
+			}
+
+			if !desc && last < spans[i].lo || desc && last > spans[i].hi {
+				ex.CollectionsSkipped += len(order) - k
+
+				break
+			}
+		}
+
+		p, err := readOne(i)
+		if err != nil {
+			return nil, nil, err
+		}
+
+		parts, read = append(parts, p), append(read, i)
+
+		for _, r := range p.rows {
+			if len(r.Keys) == 0 || r.Keys[0].Kind != query.Time {
+				canStop = false
+
+				continue
+			}
+
+			times = append(times, r.Keys[0].Int)
+		}
+	}
+
+	return parts, read, nil
 }
