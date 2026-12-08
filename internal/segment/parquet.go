@@ -357,6 +357,13 @@ func restValue(rest map[string]json.RawMessage, idx int) parquet.Value {
 type parquetReader struct {
 	file *parquet.File
 
+	// ra and size are the file itself, for seqFile: a second view of it
+	// with a large read buffer, opened on the first RawSeq.
+	ra      io.ReaderAt
+	size    int64
+	seqOnce sync.Once
+	seq     *parquet.File
+
 	// clustered is set when the rows are not in insertion order.
 	clustered bool
 
@@ -400,7 +407,7 @@ func decode(ra io.ReaderAt, size int64) (*parquetReader, error) {
 	}
 
 	order, _ := f.Lookup(orderKey)
-	r := &parquetReader{file: f, cols: cols, columns: readColumns(f), clustered: order == "cluster"}
+	r := &parquetReader{file: f, ra: ra, size: size, cols: cols, columns: readColumns(f), clustered: order == "cluster"}
 
 	for _, rg := range f.RowGroups() {
 		r.starts = append(r.starts, r.n)
@@ -631,6 +638,65 @@ func (r *parquetReader) Raw(row int) ([]byte, error) {
 	}
 
 	return raws[at-first], nil
+}
+
+// seqReadBuffer is the read buffer of RawSeq: about the _raw bytes of one
+// row group, so a group costs one or two reads of the file.
+const seqReadBuffer = 1 << 20
+
+// seqFile is the file with a read buffer of seqReadBuffer. nil when it
+// cannot be opened: RawSeq then reads as Raw does.
+func (r *parquetReader) seqFile() *parquet.File {
+	r.seqOnce.Do(func() {
+		f, err := parquet.OpenFile(r.ra, r.size, parquet.SkipPageIndex(true), parquet.SkipBloomFilters(true), parquet.ReadBufferSize(seqReadBuffer))
+		if err == nil {
+			r.seq = f
+		}
+	})
+
+	return r.seq
+}
+
+// RawSeq returns a read of _raw for rows asked in row order, as a
+// compaction asks them. It reads the column one row group at a time with a
+// large buffer and keeps the documents of the current group: Raw reads and
+// decodes page by page, a few reads of the file for each page. A row that
+// is not in the current group or the next one is read with Raw, so rows
+// asked out of order are right, only not faster. The read is for one
+// goroutine.
+func (r *parquetReader) RawSeq() func(row int) ([]byte, error) {
+	cur := -1
+
+	var raws [][]byte
+
+	return func(row int) ([]byte, error) {
+		if row < 0 || row >= r.n {
+			return nil, fmt.Errorf("segment: row %d out of range", row)
+		}
+
+		g := sort.Search(len(r.starts), func(j int) bool { return r.starts[j] > row }) - 1
+
+		if g != cur {
+			f := r.seqFile()
+
+			if f == nil || (cur != -1 && g != cur+1) {
+				return r.Raw(row)
+			}
+
+			out := make([][]byte, 0, r.rowsIn(g))
+
+			err := eachValue(f.RowGroups()[g].ColumnChunks()[r.cols.raw], func(_ int, v parquet.Value) {
+				out = append(out, bytes.Clone(v.ByteArray()))
+			})
+			if err != nil {
+				return nil, err
+			}
+
+			cur, raws = g, out
+		}
+
+		return raws[row-r.starts[g]], nil
+	}
 }
 
 // pageStarts are the first rows of the pages of the _raw column of group g,
