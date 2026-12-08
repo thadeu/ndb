@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.37.1] - 2026-12-08
+
 ### Fixed
 
 - **A log line never blocks a request, also when stderr is stuck.** An `ERROR` line (each 5xx, such as `503 overloaded`) was written to stderr by the request itself, with the lock of the log buffer. When nothing read stderr (a log collector that stopped), that request waited for ever, and so did every later line of every request: each query over `slow_ms` (1 s) ran, and its answer never left the server, while the shorter ones still answered. Now only the log goroutine writes to stderr and no lock is held meanwhile; an `ERROR` line waits 1 s at most for its write, and the buffer has a limit, with the lines over it counted.
@@ -958,7 +960,8 @@ First release.
 - Release tooling: static binaries for Linux and macOS, multi-arch image at `ghcr.io/thadeu/ndb`.
 - Docs in `docs/dev/`, a docs site, and deploy examples (single VM, cross-VM with WireGuard).
 
-[Unreleased]: https://github.com/thadeu/ndb/compare/v1.37.0...HEAD
+[Unreleased]: https://github.com/thadeu/ndb/compare/v1.37.1...HEAD
+[1.37.1]: https://github.com/thadeu/ndb/compare/v1.37.0...v1.37.1
 [1.37.0]: https://github.com/thadeu/ndb/compare/v1.36.0...v1.37.0
 [1.36.0]: https://github.com/thadeu/ndb/compare/v1.35.0...v1.36.0
 [1.35.0]: https://github.com/thadeu/ndb/compare/v1.34.0...v1.35.0
