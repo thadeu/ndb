@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.36.0] - 2026-12-07
+
 ### Added
 
 - **A count up to a number.** `"count": 10000` counts up to 10 000, as `track_total_hits` of OpenSearch: the read stops once the page is full and the count is over the number, and the answer is `X-Ndb-Total: 10000` with the new header `X-Ndb-Total-Relation: gte` (`eq` when the total is exact). A screen shows "10 000+ results" without counting every match. It saves reads on a page with no sort and on a page sorted by time over partitions (a `count: true` read every partition there). SDKs: Ruby `page(count: 10_000)` and `total_relation`, Rails `count(up_to: 10_000)`, TypeScript `search({ count: 10000 })` and `totalRelation`, Go `SearchResult.TotalRelation`.
@@ -943,7 +945,8 @@ First release.
 - Release tooling: static binaries for Linux and macOS, multi-arch image at `ghcr.io/thadeu/ndb`.
 - Docs in `docs/dev/`, a docs site, and deploy examples (single VM, cross-VM with WireGuard).
 
-[Unreleased]: https://github.com/thadeu/ndb/compare/v1.35.0...HEAD
+[Unreleased]: https://github.com/thadeu/ndb/compare/v1.36.0...HEAD
+[1.36.0]: https://github.com/thadeu/ndb/compare/v1.35.0...v1.36.0
 [1.35.0]: https://github.com/thadeu/ndb/compare/v1.34.0...v1.35.0
 [1.34.0]: https://github.com/thadeu/ndb/compare/v1.33.0...v1.34.0
 [1.33.0]: https://github.com/thadeu/ndb/compare/v1.32.0...v1.33.0
