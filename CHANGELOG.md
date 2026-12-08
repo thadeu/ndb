@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+
+- **A log line never blocks a request, also when stderr is stuck.** An `ERROR` line (each 5xx, such as `503 overloaded`) was written to stderr by the request itself, with the lock of the log buffer. When nothing read stderr (a log collector that stopped), that request waited for ever, and so did every later line of every request: each query over `slow_ms` (1 s) ran, and its answer never left the server, while the shorter ones still answered. Now only the log goroutine writes to stderr and no lock is held meanwhile; an `ERROR` line waits 1 s at most for its write, and the buffer has a limit, with the lines over it counted.
+
 ## [1.37.0] - 2026-12-08
 
 ### Changed
