@@ -525,26 +525,51 @@ func (c *Collection) publishMerged(plan compactPlan, tombs []segment.Row) (strin
 
 	name := s.newName()
 
-	// The encoder reads the rows twice; the key files take the second pass,
-	// so each document is read from its old segment twice, not three times.
-	kf := c.newKeyFiles(plan.fields)
-	pass := 0
+	// The encoder reads the rows twice, or once when the segments of the
+	// run have the same columns (segment.MergedSchema). The key files take
+	// the last pass, so each document is read from its old segment once or
+	// twice, not three times.
+	var kf *keyFiles
 
-	tap := func(fn func(sideRow) error) error {
-		pass++
+	publish := func(known *segment.Schema) (segment.Info, error) {
+		kf = c.newKeyFiles(plan.fields)
+		last := 2
 
-		return rows(func(r sideRow) error {
-			if pass == 2 {
-				if err := kf.add(r); err != nil {
-					return err
+		if known != nil {
+			last = 1
+		}
+
+		pass := 0
+
+		tap := func(fn func(sideRow) error) error {
+			pass++
+
+			return rows(func(r sideRow) error {
+				if pass == last {
+					// One decode of the document for the key files and
+					// for the columns of the encoder.
+					if !r.del {
+						r.m, _ = query.Decode(r.doc)
+					}
+
+					if err := kf.add(r); err != nil {
+						return err
+					}
 				}
-			}
 
-			return fn(r)
-		})
+				return fn(r)
+			})
+		}
+
+		return segment.PublishRowsAs(s.fs, s.path(name), segmentRowsOf(tap), c.def.Indexes, known)
 	}
 
-	info, err := segment.PublishRows(s.fs, s.path(name), segmentRowsOf(tap), c.def.Indexes)
+	info, err := publish(plan.schema())
+
+	if errors.Is(err, segment.ErrSchemaDrift) {
+		info, err = publish(nil)
+	}
+
 	if err != nil {
 		return "", nil, info, err
 	}
@@ -568,11 +593,33 @@ func (c *Collection) publishMerged(plan compactPlan, tombs []segment.Row) (strin
 	return name, merged, info, nil
 }
 
+// schema is the columns of the merged segment when every segment with a
+// kept row has the same columns, or nil: the encoder then infers them.
+func (p compactPlan) schema() *segment.Schema {
+	var readers []segment.Reader
+
+	seen := map[*segRef]bool{}
+
+	for _, lr := range p.live {
+		if lr.out >= 0 && !seen[lr.r] {
+			seen[lr.r] = true
+			readers = append(readers, lr.r.Reader)
+		}
+	}
+
+	known, ok := segment.MergedSchema(readers...)
+	if !ok {
+		return nil
+	}
+
+	return known
+}
+
 // segmentRowsOf turns sideRows into the rows of the segment encoder.
 func segmentRowsOf(rows func(fn func(sideRow) error) error) segment.Rows {
 	return func(fn func(segment.Row) error) error {
 		return rows(func(r sideRow) error {
-			return fn(segment.Row{ID: r.id, V: r.v, Seq: r.seq, Tx: r.tx, Del: r.del, Raw: r.doc})
+			return fn(segment.Row{ID: r.id, V: r.v, Seq: r.seq, Tx: r.tx, Del: r.del, Raw: r.doc, Doc: r.m})
 		})
 	}
 }

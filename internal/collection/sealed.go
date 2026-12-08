@@ -141,6 +141,10 @@ type sideRow struct {
 	tx  uint64
 	del bool
 	doc []byte
+
+	// m is doc decoded, when a caller did it for the key files and the
+	// encoder together (publishMerged). nil: each one decodes doc.
+	m map[string]any
 }
 
 // indexField is a secondary index whose key files a segment gets: its name
@@ -193,9 +197,14 @@ func (kf *keyFiles) add(r sideRow) error {
 		return nil
 	}
 
-	m, err := query.Decode(r.doc)
-	if err != nil {
-		return nil
+	m := r.m
+
+	if m == nil {
+		var err error
+
+		if m, err = query.Decode(r.doc); err != nil {
+			return nil
+		}
 	}
 
 	for i, f := range kf.fields {

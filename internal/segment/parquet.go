@@ -71,7 +71,7 @@ func RowsOf(rows []Row) Rows {
 func (parquetWriter) Encode(rows []Row, indexed []string) ([]byte, Info, error) {
 	var buf bytes.Buffer
 
-	info, err := encodeTo(&buf, RowsOf(rows), indexed)
+	info, err := encodeTo(&buf, RowsOf(rows), indexed, nil)
 	if err != nil {
 		return nil, Info{}, err
 	}
@@ -79,10 +79,128 @@ func (parquetWriter) Encode(rows []Row, indexed []string) ([]byte, Info, error) 
 	return buf.Bytes(), info, nil
 }
 
-// encodeTo writes the segment of rows to w, one row group at a time.
-func encodeTo(w io.Writer, rows Rows, indexed []string) (Info, error) {
-	columns, n, err := infer(rows)
-	if err != nil {
+// Schema is the columns of a segment, known before its rows are read.
+type Schema struct {
+	columns []column
+	has     map[string]bool
+
+	// closed is set for rows the schema was not made from (a seal with the
+	// columns of the last segment): a path that is not a column is then
+	// ErrSchemaDrift too, so a new field gets its column.
+	closed bool
+}
+
+// Closed is s for rows that it was not made from: the next documents of a
+// collection, written with the columns of its last segment. A document
+// with a path that is not a column then stops the encode (ErrSchemaDrift),
+// and the caller infers the columns.
+func (s *Schema) Closed() *Schema {
+	return &Schema{columns: s.columns, has: s.has, closed: true}
+}
+
+// drifts tells whether a row with these cells and bad paths cannot be
+// written with s as an encode that infers would write it: a path of s that
+// is not a column in this row (too large, repeated), or, when s is closed,
+// a path that s does not have.
+func (s *Schema) drifts(cells map[string]cell, bad []string) bool {
+	for _, p := range bad {
+		if s.has[p] {
+			return true
+		}
+	}
+
+	if !s.closed {
+		return false
+	}
+
+	for p := range cells {
+		if !s.has[p] && !reserved[p] {
+			return true
+		}
+	}
+
+	return false
+}
+
+// ErrSchemaDrift is the error of an encode with a Schema that met a value
+// whose kind is not the kind of its column. The caller encodes again
+// without a Schema.
+var ErrSchemaDrift = errors.New("segment: a value does not have the kind of its column")
+
+// MergedSchema is the columns of a segment made of the rows of readers,
+// when every reader has the same columns, each of one kind: the merged
+// segment then has those columns too, and encodeTo does not read each
+// document once more to find them (infer). A column of a path that repeats
+// in a document is in no reader, so it is not in the merged segment. ok is
+// false when the readers differ, a column has two kinds, or a reader does
+// not tell its columns.
+func MergedSchema(readers ...Reader) (*Schema, bool) {
+	var first map[string]Column
+
+	for i, rd := range readers {
+		r, ok := rd.(*parquetReader)
+		if !ok || r.columns == nil {
+			return nil, false
+		}
+
+		if i == 0 {
+			first = r.columns
+
+			continue
+		}
+
+		if len(r.columns) != len(first) {
+			return nil, false
+		}
+
+		for name, c := range r.columns {
+			if first[name] != c {
+				return nil, false
+			}
+		}
+	}
+
+	if first == nil {
+		return nil, false
+	}
+
+	kinds := make(map[string]kind, len(kindNames))
+
+	for k, name := range kindNames {
+		kinds[name] = k
+	}
+
+	columns := make([]column, 0, len(first))
+	has := make(map[string]bool, len(first))
+
+	for name, c := range first {
+		k, ok := kinds[c.Type]
+		if !ok || c.Mixed {
+			return nil, false
+		}
+
+		columns = append(columns, column{name: name, kind: k})
+		has[name] = true
+	}
+
+	sort.Slice(columns, func(a, b int) bool { return columns[a].name < columns[b].name })
+
+	return &Schema{columns: columns, has: has}, true
+}
+
+// encodeTo writes the segment of rows to w, one row group at a time. With
+// known, the columns are not inferred: the rows are read once, and a value
+// of another kind than its column is ErrSchemaDrift.
+func encodeTo(w io.Writer, rows Rows, indexed []string, known *Schema) (Info, error) {
+	var (
+		columns []column
+		n       int
+		err     error
+	)
+
+	if known != nil {
+		columns = known.columns
+	} else if columns, n, err = infer(rows); err != nil {
 		return Info{}, err
 	}
 
@@ -130,12 +248,22 @@ func encodeTo(w io.Writer, rows Rows, indexed []string) (Info, error) {
 			lastSeq = r.Seq
 		}
 
-		cells, err := cellsOf(r)
+		cells, bad, err := cellsOf(r)
 		if err != nil {
 			return err
 		}
 
-		batch = append(batch, enc.row(r, cells))
+		row, fits := enc.row(r, cells)
+
+		if known != nil {
+			if !fits || known.drifts(cells, bad) {
+				return ErrSchemaDrift
+			}
+
+			info.Rows++
+		}
+
+		batch = append(batch, row)
 
 		if len(batch) < rowGroupRows {
 			return nil
@@ -268,7 +396,9 @@ func newEncoder(schema *parquet.Schema, columns []column) encoder {
 	return encoder{columns: columns, leaves: leaves, n: len(leaves)}
 }
 
-func (e encoder) row(r Row, cells map[string]cell) parquet.Row {
+// row is the parquet row of r. fits is false when a cell does not have the
+// kind of its column (it goes to _rest).
+func (e encoder) row(r Row, cells map[string]cell) (parquet.Row, bool) {
 	vals := make([][]parquet.Value, e.n)
 
 	vals[e.leaves["_id"]] = []parquet.Value{parquet.ValueOf(r.ID).Level(0, 0, e.leaves["_id"])}
@@ -279,6 +409,7 @@ func (e encoder) row(r Row, cells map[string]cell) parquet.Row {
 	vals[e.leaves["_raw"]] = []parquet.Value{parquet.ValueOf(string(r.Raw)).Level(0, 0, e.leaves["_raw"])}
 
 	rest := map[string]json.RawMessage{}
+	fits := true
 
 	for _, c := range e.columns {
 		idx := e.leaves[c.name]
@@ -290,6 +421,7 @@ func (e encoder) row(r Row, cells map[string]cell) parquet.Row {
 		case cl.k != c.kind:
 			vals[idx] = []parquet.Value{parquet.Value{}.Level(0, 0, idx)}
 			rest[c.name] = restJSON(cl)
+			fits = false
 		default:
 			vals[idx] = valuesOf(cl, idx)
 		}
@@ -303,7 +435,7 @@ func (e encoder) row(r Row, cells map[string]cell) parquet.Row {
 		out = append(out, v...)
 	}
 
-	return out
+	return out, fits
 }
 
 func valuesOf(cl cell, idx int) []parquet.Value {

@@ -115,18 +115,27 @@ func infer(rows Rows) ([]column, int, error) {
 	return columns, n, nil
 }
 
-// cellsOf returns the cells of one row; a tombstone has none.
-func cellsOf(r Row) (map[string]cell, error) {
+// cellsOf returns the cells of one row, and its paths that cannot be a
+// column; a tombstone has none.
+func cellsOf(r Row) (map[string]cell, []string, error) {
 	if r.Del {
-		return nil, nil
+		return nil, nil, nil
 	}
 
-	cells, _, err := flatten(r.Raw)
+	if r.Doc != nil {
+		f := &flattener{cells: map[string]cell{}}
+
+		f.object("", r.Doc)
+
+		return f.cells, f.bad, nil
+	}
+
+	cells, bad, err := flatten(r.Raw)
 	if err != nil {
-		return nil, fmt.Errorf("segment: row %s: %w", r.ID, err)
+		return nil, nil, fmt.Errorf("segment: row %s: %w", r.ID, err)
 	}
 
-	return cells, nil
+	return cells, bad, nil
 }
 
 // dominant picks the kind seen most often; on a tie, the lower kind wins.

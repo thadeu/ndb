@@ -19,6 +19,10 @@ type Row struct {
 	Tx  uint64
 	Del bool
 	Raw []byte
+
+	// Doc is Raw already decoded (jsondoc.Decode), when the caller needs it
+	// too: the encoder then does not decode Raw again. nil: it decodes.
+	Doc map[string]any
 }
 
 // Column is one query column: its name and its type (string, int, float,
@@ -119,6 +123,13 @@ func Publish(fsys fs.FS, path string, data []byte) error {
 // PublishRows encodes rows straight into the file at path, atomically like
 // Publish. The segment is never held in memory: only one row group is.
 func PublishRows(fsys fs.FS, path string, rows Rows, indexed []string) (Info, error) {
+	return PublishRowsAs(fsys, path, rows, indexed, nil)
+}
+
+// PublishRowsAs is PublishRows with the columns of the segment known
+// (MergedSchema): the rows are read once. It gives ErrSchemaDrift, and
+// writes no file, when a value does not have the kind of its column.
+func PublishRowsAs(fsys fs.FS, path string, rows Rows, indexed []string, known *Schema) (Info, error) {
 	var info Info
 
 	err := publish(fsys, path, func(w io.Writer) error {
@@ -126,7 +137,7 @@ func PublishRows(fsys fs.FS, path string, rows Rows, indexed []string) (Info, er
 
 		var err error
 
-		if info, err = encodeTo(bw, rows, indexed); err != nil {
+		if info, err = encodeTo(bw, rows, indexed, known); err != nil {
 			return err
 		}
 

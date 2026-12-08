@@ -20,6 +20,7 @@ import (
 
 	"github.com/thadeu/ndb/internal/fs"
 	"github.com/thadeu/ndb/internal/index"
+	"github.com/thadeu/ndb/internal/query"
 	"github.com/thadeu/ndb/internal/recovery"
 	"github.com/thadeu/ndb/internal/segment"
 	"github.com/thadeu/ndb/internal/writer"
@@ -99,6 +100,10 @@ type sealer struct {
 	// sealJob and compactJob run on the scheduler (schedule.go).
 	sealJob    *job
 	compactJob *job
+
+	// inferSeals is set when a seal with the columns of the last segment met
+	// a document that does not fit them (publishSeal).
+	inferSeals atomic.Bool
 
 	// pressed is the last time the writes pressed the seal (unix nano): a
 	// seal for size, or a write held by waitRoom. See compactDeferred.
@@ -517,12 +522,8 @@ func (c *Collection) Seal() error {
 	name := s.newName()
 	path := s.path(name)
 
-	info, err := segment.PublishRows(s.fs, path, segment.RowsOf(snap.rows), c.def.Indexes)
+	info, err := c.publishSeal(path, snap)
 	if err != nil {
-		return err
-	}
-
-	if err := c.writeSidecars(path, snap.fields, snapRows(snap.rows)); err != nil {
 		return err
 	}
 
@@ -553,6 +554,78 @@ func (c *Collection) Seal() error {
 	}
 
 	return c.adopt(snap, reader, name)
+}
+
+// publishSeal writes the segment of a seal and its key files. With the
+// columns of the last segment (the documents of a collection mostly have
+// one shape) each document is decoded once, for its columns and its keys:
+// without them the encoder decodes it to find the columns, again to write
+// them, and the key files a third time. A document that does not fit those
+// columns (a new field, another kind, a value too large) gives the three
+// passes, and so do the next seals of the collection while it is open.
+func (c *Collection) publishSeal(path string, snap sealSnap) (segment.Info, error) {
+	s := c.seal
+
+	if known := c.lastSchema(); known != nil && !s.inferSeals.Load() {
+		kf := c.newKeyFiles(snap.fields)
+
+		rows := func(fn func(segment.Row) error) error {
+			for i, r := range snap.rows {
+				if !r.Del {
+					r.Doc, _ = query.Decode(r.Raw)
+				}
+
+				if err := kf.add(sideRow{row: i, id: r.ID, v: r.V, seq: r.Seq, tx: r.Tx, del: r.Del, doc: r.Raw, m: r.Doc}); err != nil {
+					return err
+				}
+
+				if err := fn(r); err != nil {
+					return err
+				}
+			}
+
+			return nil
+		}
+
+		info, err := segment.PublishRowsAs(s.fs, path, rows, c.def.Indexes, known)
+
+		switch {
+		case err == nil:
+			return info, kf.write(path)
+		case !errors.Is(err, segment.ErrSchemaDrift):
+			return info, err
+		}
+
+		s.inferSeals.Store(true)
+	}
+
+	info, err := segment.PublishRows(s.fs, path, segment.RowsOf(snap.rows), c.def.Indexes)
+	if err != nil {
+		return info, err
+	}
+
+	return info, c.writeSidecars(path, snap.fields, snapRows(snap.rows))
+}
+
+// lastSchema is the columns of the newest segment, closed for the next
+// documents (segment.Schema), or nil.
+func (c *Collection) lastSchema() *segment.Schema {
+	c.mu.RLock()
+
+	defer c.mu.RUnlock()
+
+	rs := c.seal.readers
+
+	if len(rs) == 0 {
+		return nil
+	}
+
+	known, ok := segment.MergedSchema(rs[len(rs)-1].Reader)
+	if !ok {
+		return nil
+	}
+
+	return known.Closed()
 }
 
 // newName is the file name of a new segment. A seal and a compaction may
