@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- **The answer envelope.** `"envelope": true` in the body of a `_search` or an `_aggregate`, or `Accept: application/vnd.ndb+json`, answers one JSON object with the page data and the rows: `{"took_ms", "total": {"value", "relation"}, "next", "plan", "examined", "explain", "rows"}`. A client that reads only the body (a no-code tool, a `curl` piped to `jq`) can page with `next` and show a total. `total` is there with `count`, `explain` with `"explain": true`, `next` when there is a next page. The headers are still sent and an answer with no envelope does not change; the SDKs do not use it.
+
 ## [1.39.0] - 2026-12-08
 
 ### Changed

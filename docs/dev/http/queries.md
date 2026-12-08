@@ -17,6 +17,7 @@ Finds documents. No `query` matches every document.
 | `skip` | int | 0 | rows to skip (offset pages); `skip` + `limit` is at most `max_limit` |
 | `after` | string | none | the `X-Ndb-Next` of the previous page (cursor pages) |
 | `count` | bool or int | `false` | add `X-Ndb-Total`, the number of matches. A number N counts up to N (as `track_total_hits` of OpenSearch): the read stops once the page is full and the count is over N, and the answer is `X-Ndb-Total: N` with `X-Ndb-Total-Relation: gte`. `X-Ndb-Total-Relation` is `eq` when the total is exact. |
+| `envelope` | bool | `false` | answer one JSON object with the page data and the rows, `{"took_ms","total","next","plan","examined","explain","rows"}`, for a client that reads only the body. `Accept: application/vnd.ndb+json` asks for it too. Also on `_aggregate`. See [The answer envelope](../http.md#the-answer-envelope). |
 | `versions` | bool | `false` | add `_v` to each row |
 | `snapshot` | bool | `false` | keep the first snapshot for 60 s so all pages see the same data |
 | `explain` | bool | `false` | add `X-Ndb-Explain`, the plan counters |

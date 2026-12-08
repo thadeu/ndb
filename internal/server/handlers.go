@@ -132,6 +132,13 @@ func (s *Server) read(w http.ResponseWriter, r *http.Request, db *engine.DB, too
 		return
 	}
 
+	body, envelope, err := takeEnvelope(r, body, windowCode(r.URL.Path))
+	if err != nil {
+		writeError(w, err)
+
+		return
+	}
+
 	if body, err = pageWindow(body, db.MaxLimit(), windowCode(r.URL.Path)); err != nil {
 		writeError(w, err)
 
@@ -156,6 +163,14 @@ func (s *Server) read(w http.ResponseWriter, r *http.Request, db *engine.DB, too
 	w.Header().Set("X-Ndb-Took-Ms", strconv.FormatInt(elapsed.Milliseconds(), 10))
 
 	openRows(r, db, r.PathValue("coll"), page.Rows)
+
+	if envelope {
+		writePageHeaders(w, page)
+		writeEnvelope(w, page, elapsed.Milliseconds())
+
+		return
+	}
+
 	writePage(w, r, page)
 }
 
@@ -733,6 +748,32 @@ func infoBodies(infos []collection.IndexInfo) []indexBody {
 // client asks for application/x-ndjson. The rows are the same in both; the
 // page data is in headers, sent before the body.
 func writePage(w http.ResponseWriter, r *http.Request, page collection.Page) {
+	writePageHeaders(w, page)
+
+	h := w.Header()
+
+	if wantsNDJSON(r) {
+		h.Set("Content-Type", "application/x-ndjson")
+		w.WriteHeader(http.StatusOK)
+
+		for _, row := range page.Rows {
+			if _, err := w.Write(append(row, '\n')); err != nil {
+				return
+			}
+		}
+
+		return
+	}
+
+	h.Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+
+	_, _ = w.Write(jsonArray(page.Rows))
+}
+
+// writePageHeaders sets the page data of the answer: the plan, the rows
+// examined, the cursor, the total and the explain.
+func writePageHeaders(w http.ResponseWriter, page collection.Page) {
 	noteRows(w, len(page.Rows))
 
 	h := w.Header()
@@ -754,24 +795,6 @@ func writePage(w http.ResponseWriter, r *http.Request, page collection.Page) {
 			h.Set("X-Ndb-Explain", string(b))
 		}
 	}
-
-	if wantsNDJSON(r) {
-		h.Set("Content-Type", "application/x-ndjson")
-		w.WriteHeader(http.StatusOK)
-
-		for _, row := range page.Rows {
-			if _, err := w.Write(append(row, '\n')); err != nil {
-				return
-			}
-		}
-
-		return
-	}
-
-	h.Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusOK)
-
-	_, _ = w.Write(jsonArray(page.Rows))
 }
 
 // wantsNDJSON tells if the Accept header asks for NDJSON.

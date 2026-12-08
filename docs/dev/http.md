@@ -162,6 +162,27 @@ A row is the document. `_v` is added with `"versions": true`, and `_coll` on a r
 
 **Status codes:** `200` for every success, the codes of [Errors](http/errors.md) otherwise. A write that matches nothing is `200` with `"matched": 0`, not an error.
 
+### The answer envelope
+
+A `_search` and an `_aggregate` answer the rows, and the page data in the headers above. A client that reads only the body (a no-code tool such as n8n or Zapier, a `curl` piped to `jq`) asks for an **envelope**: one JSON object with the page data and the rows. Ask with `"envelope": true` in the body, or with `Accept: application/vnd.ndb+json`.
+
+```json
+{
+  "took_ms": 5,
+  "total": { "value": 10000, "relation": "gte" },
+  "next": "eyJz...",
+  "plan": "index:status",
+  "examined": 10234,
+  "explain": { "row_groups_read": 3 },
+  "rows": [{ "_id": "2", "name": "Mechanical Keyboard" }]
+}
+```
+
+- `total` is there with `count` (`true` or a number), `explain` with `"explain": true`, and `next` when there is a next page: pass it as `after`.
+- In an `_aggregate`, `rows` are the output rows (the groups) and `examined` is the documents the stages read.
+- The answer is JSON, also when `Accept` asks for NDJSON. The headers are still sent. An error keeps its shape, `{"error": {...}}`.
+- It costs the format only: the same read and the same values. The SDKs do not use it: they read the headers.
+
 ## Order and pagination
 
 - `sort` is an object, `field: 1` or `-1`, in key order. `_id` is always the last tie-break, in the direction of the last sort key (`-1` gives `_id` descending), so the order is total. With no `sort`, the order is insertion order.
