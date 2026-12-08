@@ -121,19 +121,43 @@ func (c *Collection) execute(ctx context.Context, q *query.Query, src source, cu
 		segs = splitSegs(segs, c.scanWorkers)
 	}
 
-	parts, err := runPool(ctx, c.scanWorkers, 1+len(segs), func(i int) (part, error) {
-		if i == 0 {
-			return c.evalCands(ctx, q, src, cur, hasCur)
-		}
+	run := func(bound []byte) ([]part, error) {
+		return runPool(ctx, c.scanWorkers, 1+len(segs), func(i int) (part, error) {
+			if i == 0 {
+				return c.evalCands(ctx, q, src, cur, hasCur)
+			}
 
-		if src.order != nil {
-			return c.orderedSegment(ctx, q, segs[i-1], src.order, cur, hasCur)
-		}
+			if src.order != nil {
+				return c.orderedSegment(ctx, q, segs[i-1], src.order, cur, hasCur, bound)
+			}
 
-		return c.scanSegment(ctx, q, segs[i-1], cur, hasCur)
-	})
+			return c.scanSegment(ctx, q, segs[i-1], cur, hasCur)
+		})
+	}
+
+	// An ordered read first asks the key files for the key of the last row
+	// of the page over every segment, and reads each segment up to it. When
+	// the segments then hold fewer rows than the page (a condition that the
+	// index does not bind fails some), it reads again with no bound.
+	bound := c.orderBound(q, segs, src.order, cur, hasCur)
+
+	parts, err := run(bound)
 	if err != nil {
 		return nil, err
+	}
+
+	if bound != nil {
+		kept := 0
+
+		for _, p := range parts[1:] {
+			kept += len(p.rows)
+		}
+
+		if kept < q.Skip+q.Limit+1 {
+			if parts, err = run(nil); err != nil {
+				return nil, err
+			}
+		}
 	}
 
 	countSegments(segs, func(i int) int { return parts[i+1].ex.RowGroupsRead }, &parts[0].ex)

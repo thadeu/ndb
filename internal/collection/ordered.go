@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"math/bits"
+	"slices"
 
 	"github.com/thadeu/ndb/internal/index"
 	"github.com/thadeu/ndb/internal/jsondoc"
@@ -51,6 +52,12 @@ type orderPlan struct {
 	// missing: read the rows with no key first (an index of one field).
 	// overflow: read the overflow rows first (a compound index).
 	missing, overflow bool
+
+	// whole: a key of the file ends with the sort value, so two keys
+	// compare as their sort values do (the ids, an index of one field, a
+	// compound index whose last field is the sort field). orderBound needs
+	// it.
+	whole bool
 }
 
 // name is the key file in the explain.
@@ -76,7 +83,7 @@ func (c *Collection) orderFor(q *query.Query) *orderPlan {
 	s := q.Sort[0]
 
 	if s.Path == idField {
-		return &orderPlan{desc: s.Desc}
+		return &orderPlan{desc: s.Desc, whole: true}
 	}
 
 	conds := q.Indexable()
@@ -86,7 +93,7 @@ func (c *Collection) orderFor(q *query.Query) *orderPlan {
 	}
 
 	if sec := c.rd.idx[s.Path]; sec != nil && sec.ready {
-		return &orderPlan{field: s.Path, desc: s.Desc, span: oneSide(conds, s), missing: true}
+		return &orderPlan{field: s.Path, desc: s.Desc, span: oneSide(conds, s), missing: true, whole: true}
 	}
 
 	return nil
@@ -127,7 +134,7 @@ func (c *Collection) compoundOrder(conds []query.Cond, s query.SortKey) *orderPl
 			span = index.Intersect(span, index.TupleCmp(prefix, cd.Op, cd.Vals[0]))
 		}
 
-		best, points = &orderPlan{field: name, desc: s.Desc, prefix: prefix, span: span, wide: index.PrefixRange(prefix), overflow: true}, b.points
+		best, points = &orderPlan{field: name, desc: s.Desc, prefix: prefix, span: span, wide: index.PrefixRange(prefix), overflow: true, whole: len(fields) == b.points+1}, b.points
 	}
 
 	return best
@@ -219,7 +226,7 @@ func orderBudget(need int) int {
 
 // orderedSegment reads one segment in the order of its key file. See the
 // notes above.
-func (c *Collection) orderedSegment(ctx context.Context, q *query.Query, s segSnap, o *orderPlan, cur query.Pos, hasCur bool) (part, error) {
+func (c *Collection) orderedSegment(ctx context.Context, q *query.Query, s segSnap, o *orderPlan, cur query.Pos, hasCur bool, bound []byte) (part, error) {
 	ref, ok := s.r.(*segRef)
 
 	if !ok || s.order == nil {
@@ -289,6 +296,16 @@ func (c *Collection) orderedSegment(ctx context.Context, q *query.Query, s segSn
 	arrays := o.field != "" && c.multiRows(ref, o.field, s.order).count() > 0
 	span := o.from(cur, hasCur, arrays)
 
+	// The page ends at bound over all the segments (orderBound): no key
+	// past it is in the page.
+	if bound != nil && !o.desc && (span.Hi == nil || bytes.Compare(bound, span.Hi) < 0) {
+		span.Hi, span.HiIncl = bound, true
+	}
+
+	if bound != nil && o.desc && (span.Lo == nil || bytes.Compare(bound, span.Lo) > 0) {
+		span.Lo, span.LoIncl = bound, true
+	}
+
 	var err error
 
 	if o.desc {
@@ -313,6 +330,98 @@ func (c *Collection) orderedSegment(ctx context.Context, q *query.Query, s segSn
 	rd.p.rows = rd.top.sorted()
 
 	return rd.p, nil
+}
+
+// orderBound is the key of the last row of the page of q over all the
+// segments, from the key files alone: the key that need live rows come
+// before, need being skip + limit + 1. Each segment gives its first need
+// keys in the sort direction; the need-th of them all, in order, is the
+// bound. No row past it is in the page when every row before it matches,
+// and execute checks that. nil is no bound: no ordered read, a key file
+// whose keys do not end with the sort value, an index of one field (its
+// rows with no key are read apart), a segment with no key file yet, with
+// overflow rows or with a document of many keys (an array), or fewer than
+// need keys.
+func (c *Collection) orderBound(q *query.Query, segs []segSnap, o *orderPlan, cur query.Pos, hasCur bool) []byte {
+	// The rows that the key order leaves out (no key, overflow) are read
+	// whole and may fill the page with rows that sort after the bound: with
+	// them there is no bound.
+	if o == nil || !o.whole || o.missing || len(segs) < 2 {
+		return nil
+	}
+
+	need := q.Skip + q.Limit + 1
+	span := o.from(cur, hasCur, false)
+
+	var all [][]byte
+
+	for _, s := range segs {
+		ref, ok := s.r.(*segRef)
+
+		if !ok || s.order == nil {
+			return nil
+		}
+
+		if o.field != "" && c.multiRows(ref, o.field, s.order).count() > 0 {
+			return nil
+		}
+
+		if o.overflow && hasOverflow(s.order) {
+			return nil
+		}
+
+		n := 0
+
+		visit := func(e segment.KeyEntry) bool {
+			if !s.live.has(e.Row) {
+				return true
+			}
+
+			all = append(all, e.Key)
+			n++
+
+			return n < need
+		}
+
+		var err error
+
+		if o.desc {
+			err = s.order.RangeDesc(span.Lo, span.Hi, span.LoIncl, span.HiIncl, visit)
+		} else {
+			err = s.order.Range(span.Lo, span.Hi, span.LoIncl, span.HiIncl, visit)
+		}
+
+		if err != nil {
+			return nil
+		}
+	}
+
+	if len(all) < need {
+		return nil
+	}
+
+	slices.SortFunc(all, bytes.Compare)
+
+	if o.desc {
+		return all[len(all)-need]
+	}
+
+	return all[need-1]
+}
+
+// hasOverflow tells whether the key file of a compound index has overflow
+// rows. A read error says yes: the caller then sets no bound.
+func hasOverflow(keys *segment.Keys) bool {
+	found := false
+	ov := index.Overflow()
+
+	err := keys.Range(ov.Lo, ov.Hi, ov.LoIncl, ov.HiIncl, func(segment.KeyEntry) bool {
+		found = true
+
+		return false
+	})
+
+	return found || err != nil
 }
 
 // orderedRead is the state of one segment read in key order.

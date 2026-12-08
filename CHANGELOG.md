@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Changed
+
+- **A sorted page in index order reads its rows once, not once a segment.** A page read in the order of a compound index (`tenant_id = x`, sort `issued_at`, limit 100) took the rows of the page from every segment and kept the first ones: with 14 segments, a page of 1000 read 14 014 documents. The key files now give the key of the last row of the page over all the segments before a document is read, and each segment reads up to it. On 2M documents in 9 segments, a page of 1000 by city and time went from 195 ms to about 30 ms, and the last 100 of a tenant from 20 ms to 1 ms. A condition that the index does not bind can leave the page short: it is then read as before.
+
 ## [1.37.1] - 2026-12-08
 
 ### Fixed
