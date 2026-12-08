@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking: `POST /{coll}/_compact` runs in the background.** It answers `202` at once with the state of the compaction (`running`, `started_at`, the segments before and now); it waited for the end, minutes on a large collection, so a browser or a proxy closed the connection and nothing told how the compaction went. `GET /{coll}/_compact` gives the compaction that runs or the last one that ended, with its error if it failed. One compaction runs at a time for a collection. `?wait=true` waits for the end as before. The SDKs and `ndb compact` still wait by default (`Compact`, `compact`), and can start one and read its state: Go `StartCompact` and `CompactStatus`, Ruby `compact(wait: false)` and `compact_status`, TypeScript `compact({ wait: false })` and `compactStatus()`. An SDK of an older version gets the `202` and does not wait.
+
 ## [1.38.0] - 2026-12-08
 
 ### Changed

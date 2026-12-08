@@ -494,7 +494,7 @@ func TestContractPartitionNotSupported(t *testing.T) {
 	}
 
 	// A partition is a collection: compact and quarantine work on it.
-	expectStatus(t, call(h, "POST", "/calls-2026-10/_compact", ""), http.StatusOK)
+	expectStatus(t, call(h, "POST", "/calls-2026-10/_compact?wait=true", ""), http.StatusOK)
 	expectStatus(t, call(h, "GET", "/calls-2026-10/_quarantine", ""), http.StatusOK)
 }
 

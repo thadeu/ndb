@@ -22,7 +22,7 @@ func TestACountWithANumberStopsOverIt(t *testing.T) {
 	}
 
 	expectStatus(t, call(h, "POST", "/notes/_bulk", `{"docs":[`+strings.Join(docs, ",")+`]}`), http.StatusOK)
-	expectStatus(t, call(h, "POST", "/notes/_compact", ``), http.StatusOK)
+	expectStatus(t, call(h, "POST", "/notes/_compact?wait=true", ``), http.StatusOK)
 
 	search := func(body string) (total, relation string, ex map[string]any) {
 		t.Helper()

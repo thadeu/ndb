@@ -39,7 +39,7 @@ func TestUnwindGroupsByTheElementsOfAnArray(t *testing.T) {
 		)
 
 		if stage == "memtable" {
-			expectStatus(t, call(h, "POST", "/orders/_compact", ``), http.StatusOK)
+			expectStatus(t, call(h, "POST", "/orders/_compact?wait=true", ``), http.StatusOK)
 		}
 	}
 }

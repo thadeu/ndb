@@ -36,6 +36,8 @@ describe('1.0 vocabulary', () => {
     expect(Object.keys(await db.size()).length).toBeGreaterThan(0)
     expect(Object.keys(await calls.stats()).length).toBeGreaterThan(0)
     expect(Object.keys(await calls.compact()).length).toBeGreaterThan(0)
+    expect(await calls.compact({ wait: false })).toHaveProperty('running')
+    expect(await calls.compactStatus()).toHaveProperty('running')
     expect(await calls.ensureIndex('dur')).toContain('dur')
     expect(await calls.dropIndex('dur')).not.toContain('dur')
   })

@@ -54,6 +54,9 @@ class CollectionTest < Minitest::Test
     assert client.stats.key?("collections")
     refute_empty client.size
     refute_empty @calls.stats
+    assert @calls.compact.key?("after")
+    assert_includes [true, false], @calls.compact(wait: false)["running"]
+    assert_includes [true, false], @calls.compact_status["running"]
     assert_includes @calls.ensure_index("n"), "n"
     refute_includes @calls.drop_index("n"), "n"
   end

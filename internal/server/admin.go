@@ -176,7 +176,10 @@ func (s *Server) getCollection(w http.ResponseWriter, r *http.Request, db *engin
 	writeJSON(w, http.StatusOK, collectionBody(def, col.Stats()))
 }
 
-// compact is POST /{coll}/_compact: seal, then merge every segment now.
+// compact is POST /{coll}/_compact: seal, then merge every segment, in the
+// background. It answers 202 at once with the state of the compaction; one
+// that runs already is not started again. With ?wait=true it answers 200
+// when the compaction ended, as a failed one answers its error.
 func (s *Server) compact(w http.ResponseWriter, r *http.Request, db *engine.DB) {
 	name := r.PathValue("coll")
 
@@ -187,25 +190,91 @@ func (s *Server) compact(w http.ResponseWriter, r *http.Request, db *engine.DB) 
 		return
 	}
 
-	longPoll(w)
-
-	began := time.Now()
-
-	res, err := col.Compact()
+	st, done, started, err := col.StartCompact()
 	if err != nil {
 		writeError(w, err)
 
 		return
 	}
 
-	s.logInfo(w, r, "compaction done", slog.Any("before", res.Before), slog.Any("after", res.After), slog.Int64("ms", time.Since(began).Milliseconds()))
+	if started {
+		go func() {
+			<-done
 
-	writeJSON(w, http.StatusOK, map[string]any{
+			end := col.CompactStatus()
+
+			if end.Error != "" {
+				slog.Error("compaction failed", "collection", name, "err", end.Error, "ms", end.DurationMS)
+
+				return
+			}
+
+			slog.Info("compaction done", "collection", name, "before", end.Before, "after", end.After, "ms", end.DurationMS)
+		}()
+	}
+
+	if r.URL.Query().Get("wait") != "true" {
+		writeJSON(w, http.StatusAccepted, compactBody(name, st))
+
+		return
+	}
+
+	longPoll(w)
+
+	select {
+	case <-done:
+	case <-r.Context().Done():
+		return
+	}
+
+	end := col.CompactStatus()
+
+	if end.Error != "" {
+		writeError(w, &apiError{status: http.StatusInternalServerError, code: "compact_failed", msg: end.Error})
+
+		return
+	}
+
+	writeJSON(w, http.StatusOK, compactBody(name, end))
+}
+
+// compactStatus is GET /{coll}/_compact: the compaction that runs, or the
+// last one that ended since the collection opened.
+func (s *Server) compactStatus(w http.ResponseWriter, r *http.Request, db *engine.DB) {
+	name := r.PathValue("coll")
+
+	col, err := db.Get(name)
+	if err != nil {
+		writeError(w, err)
+
+		return
+	}
+
+	writeJSON(w, http.StatusOK, compactBody(name, col.CompactStatus()))
+}
+
+func compactBody(name string, st engine.CompactStatus) map[string]any {
+	out := map[string]any{
 		"collection":  name,
-		"before":      res.Before,
-		"after":       res.After,
-		"duration_ms": time.Since(began).Milliseconds(),
-	})
+		"running":     st.Running,
+		"before":      st.Before,
+		"after":       st.After,
+		"duration_ms": st.DurationMS,
+	}
+
+	if st.StartedAt != nil {
+		out["started_at"] = st.StartedAt
+	}
+
+	if st.EndedAt != nil {
+		out["ended_at"] = st.EndedAt
+	}
+
+	if st.Error != "" {
+		out["error"] = st.Error
+	}
+
+	return out
 }
 
 type quarantineBody struct {

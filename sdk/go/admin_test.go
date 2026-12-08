@@ -58,10 +58,12 @@ func TestAdmin(t *testing.T) {
 	}
 
 	for what, call := range map[string]func(context.Context) (map[string]any, error){
-		"db stats":   db.Stats,
-		"db size":    db.Size,
-		"coll stats": calls.Stats,
-		"compact":    calls.Compact,
+		"db stats":       db.Stats,
+		"db size":        db.Size,
+		"coll stats":     calls.Stats,
+		"compact":        calls.Compact,
+		"start compact":  calls.StartCompact,
+		"compact status": calls.CompactStatus,
 	} {
 		if out, err := call(ctx); err != nil || len(out) == 0 {
 			t.Fatalf("%s = %v, %v", what, out, err)

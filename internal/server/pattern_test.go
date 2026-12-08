@@ -29,7 +29,7 @@ func seedLogs(t *testing.T) http.Handler {
 	}
 
 	// One partition on segments, the others in the memtable.
-	expectStatus(t, call(h, "POST", "/logs-2026-10/_compact", ``), http.StatusOK)
+	expectStatus(t, call(h, "POST", "/logs-2026-10/_compact?wait=true", ``), http.StatusOK)
 
 	return h
 }
@@ -167,8 +167,8 @@ func TestPatternPagesByIDAcrossPartitions(t *testing.T) {
 		expectStatus(t, call(h, "POST", "/"+name+"/_bulk", `{"docs":[`+strings.Join(docs[i], ",")+`]}`), http.StatusOK)
 	}
 
-	expectStatus(t, call(h, "POST", "/logs-2026-10/_compact", ``), http.StatusOK)
-	expectStatus(t, call(h, "POST", "/logs-2026-11/_compact", ``), http.StatusOK)
+	expectStatus(t, call(h, "POST", "/logs-2026-10/_compact?wait=true", ``), http.StatusOK)
+	expectStatus(t, call(h, "POST", "/logs-2026-11/_compact?wait=true", ``), http.StatusOK)
 
 	if got := ids(walk(t, h, "/logs-2026-*/_search", `{"sort":{"_id":1},"limit":50}`)); !slices.Equal(got, want) {
 		t.Fatalf("asc: %d rows, first %v", len(got), got[:min(len(got), 8)])

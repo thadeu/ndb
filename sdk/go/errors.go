@@ -46,6 +46,7 @@ var (
 	ErrUnauthorized      = &Error{Code: "unauthorized"}
 	ErrNotReady          = &Error{Code: "not_ready"}
 	ErrOverloaded        = &Error{Code: "overloaded"}
+	ErrCompactFailed     = &Error{Code: "compact_failed"}
 	ErrClosed            = &Error{Code: "closed"}
 	ErrWatchLagged       = &Error{Code: "watch_lagged"}
 	ErrInvalidPosition   = &Error{Code: "invalid_position"}

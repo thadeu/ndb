@@ -70,6 +70,7 @@ The SDKs turn each code into a typed error: Go `ndb.ErrUnknownCollection` (`erro
 | `internal` | 500 | A bug or a disk error. The message stays in the daemon log. |
 | `not_ready` | 503 | The daemon is recovering. Retry. |
 | `overloaded` | 503 | Every slot of the lane of the request (`max_reads` for find, count and aggregate; `max_writes` for the writes) stayed busy for `queue_wait`. Nothing ran. Retry after `Retry-After` seconds. |
+| `compact_failed` | 500 | The compaction that `POST /{coll}/_compact?wait=true` waited for ended with an error (the message). `GET /{coll}/_compact` gives the same error in `error`. |
 | `owner_unavailable` | 503 | A write on a [copy](../replication.md) goes to the owner, and the owner does not answer. Reads still work on the copy. Retry. |
 | `closed`, `stopping` | 503 | The daemon is shutting down. Retry on another daemon or later. |
 | `watch_lagged` | (stream) | The consumer was too slow. Reconnect: it resumes after the last ack. |

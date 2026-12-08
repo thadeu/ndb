@@ -170,7 +170,7 @@ func (s *Server) routes() http.Handler {
 			"_truncate":        {{"POST", s.ready(s.truncate)}},
 			"_indexes/{}":      {{"PUT", s.ready(s.ensureIndex)}, {"DELETE", s.ready(s.dropIndex)}},
 			"_stats":           {{"GET", s.ready(s.stats)}},
-			"_compact":         {{"POST", s.ready(s.compact)}},
+			"_compact":         {{"POST", s.ready(s.compact)}, {"GET", s.ready(s.compactStatus)}},
 			"_rename":          {{"POST", s.ready(s.rename)}},
 			"_restore":         {{"POST", s.ready(s.restore)}},
 			"_pitr":            {{"GET", s.ready(s.pitr)}},

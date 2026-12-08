@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/thadeu/ndb/internal/catalog"
 	"github.com/thadeu/ndb/internal/config"
@@ -244,7 +245,7 @@ func TestGetCollectionReturnsTheDefinition(t *testing.T) {
 func TestCompactEndpointMergesSegments(t *testing.T) {
 	h := adminHandler(t)
 
-	rec := call(h, "POST", "/posts/_compact", "")
+	rec := call(h, "POST", "/posts/_compact?wait=true", "")
 
 	expectStatus(t, rec, http.StatusOK)
 
@@ -270,8 +271,78 @@ func TestCompactEndpointMergesSegments(t *testing.T) {
 func TestCompactEndpointCompactsDirectAndRefusesUnknownCollections(t *testing.T) {
 	h := adminHandler(t)
 
-	expectStatus(t, call(h, "POST", "/calls/_compact", ""), http.StatusOK)
+	expectStatus(t, call(h, "POST", "/calls/_compact?wait=true", ""), http.StatusOK)
 	expectStatus(t, call(h, "POST", "/nope/_compact", ""), http.StatusNotFound)
+	expectStatus(t, call(h, "GET", "/nope/_compact", ""), http.StatusNotFound)
+}
+
+// POST /{coll}/_compact answers 202 at once and the compaction runs in the
+// background; GET /{coll}/_compact tells when it ended and what it changed.
+func TestCompactEndpointRunsInTheBackground(t *testing.T) {
+	h := adminHandler(t)
+
+	type body struct {
+		Collection string `json:"collection"`
+		Running    bool   `json:"running"`
+		StartedAt  string `json:"started_at"`
+		EndedAt    string `json:"ended_at"`
+		Error      string `json:"error"`
+		Before     struct {
+			Segments int `json:"segments"`
+		} `json:"before"`
+		After struct {
+			Segments int   `json:"segments"`
+			Bytes    int64 `json:"bytes"`
+		} `json:"after"`
+	}
+
+	var none body
+
+	rec := call(h, "GET", "/posts/_compact", "")
+
+	expectStatus(t, rec, http.StatusOK)
+	decodeBody(t, rec.Body.String(), &none)
+
+	if none.Running || none.StartedAt != "" {
+		t.Fatalf("status before any compaction = %s", rec.Body.String())
+	}
+
+	rec = call(h, "POST", "/posts/_compact", "")
+
+	expectStatus(t, rec, http.StatusAccepted)
+
+	var start body
+
+	decodeBody(t, rec.Body.String(), &start)
+
+	if start.Collection != "posts" || !start.Running || start.StartedAt == "" || start.Before.Segments != 3 {
+		t.Fatalf("start = %s", rec.Body.String())
+	}
+
+	deadline := time.Now().Add(30 * time.Second)
+
+	for {
+		var st body
+
+		rec = call(h, "GET", "/posts/_compact", "")
+
+		expectStatus(t, rec, http.StatusOK)
+		decodeBody(t, rec.Body.String(), &st)
+
+		if !st.Running {
+			if st.EndedAt == "" || st.Error != "" || st.Before.Segments != 3 || st.After.Segments != 1 || st.After.Bytes <= 0 {
+				t.Fatalf("end = %s", rec.Body.String())
+			}
+
+			break
+		}
+
+		if time.Now().After(deadline) {
+			t.Fatalf("the compaction did not end: %s", rec.Body.String())
+		}
+
+		time.Sleep(10 * time.Millisecond)
+	}
 }
 
 func TestQuarantineEndpointListsBadLinesOfADirectCollection(t *testing.T) {

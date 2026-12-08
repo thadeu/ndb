@@ -26,6 +26,9 @@ module Ndb
   # 503). Nothing was done. Wait for the Retry-After seconds.
   class Overloaded < Error; end
 
+  # The compaction that compact waited for ended with an error (HTTP 500).
+  class CompactFailed < Error; end
+
   class Unauthorized < Error; end
   class NotFound < Error; end
 
@@ -161,6 +164,7 @@ module Ndb
     "unauthorized" => Unauthorized,
     "not_ready" => NotReady,
     "overloaded" => Overloaded,
+    "compact_failed" => CompactFailed,
     "not_found" => NotFound,
     "unknown_collection" => UnknownCollection,
     "unique_violation" => UniqueViolation,

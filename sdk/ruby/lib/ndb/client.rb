@@ -339,9 +339,18 @@ module Ndb
       json(request("GET", "#{path(coll)}/_stats", nil))
     end
 
-    # POST /{coll}/_compact: seals and merges every segment now.
-    def compact(coll)
-      json(post(coll, "_compact", nil))
+    # POST /{coll}/_compact: seals and merges every segment. With wait: true
+    # (the default) it answers when the compaction ended; with wait: false it
+    # answers at once with the state of the compaction, which runs in the
+    # background.
+    def compact(coll, wait: true)
+      json(post(coll, wait ? "_compact?wait=true" : "_compact", nil))
+    end
+
+    # GET /{coll}/_compact: the compaction that runs, or the last one that
+    # ended since the collection opened.
+    def compact_status(coll)
+      json(request("GET", "#{path(coll)}/_compact", nil))
     end
 
     # GET /_health: true when the daemon is ready; raises NotReady while it

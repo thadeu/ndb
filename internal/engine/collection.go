@@ -73,6 +73,9 @@ type Collection struct {
 	asleep bool
 	rest   resting
 	used   atomic.Int64
+
+	// compacting is the compaction asked with StartCompact (compactasync.go).
+	compacting compaction
 }
 
 // enter starts a call on the collection; leave ends it. A collection that

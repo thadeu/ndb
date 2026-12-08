@@ -206,7 +206,7 @@ func seedYear(t *testing.T) (http.Handler, []string) {
 	expectStatus(t, call(h, "POST", "/calls/_bulk", `{"docs":[`+strings.Join(docs, ",")+`]}`), http.StatusOK)
 
 	for _, p := range []string{"calls-2025-01", "calls-2025-02", "calls-2025-06"} {
-		expectStatus(t, call(h, "POST", "/"+p+"/_compact", ``), http.StatusOK)
+		expectStatus(t, call(h, "POST", "/"+p+"/_compact?wait=true", ``), http.StatusOK)
 	}
 
 	moved := time.Date(2025, 7, 15, 0, 0, 0, 0, time.UTC)

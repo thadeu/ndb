@@ -22,7 +22,7 @@ func TestDateMathRoute(t *testing.T) {
 	expectStatus(t, call(h, "POST", "/events/_bulk", `{"docs":`+docs+`}`), http.StatusOK)
 
 	// Two docs sealed in a segment, one in the memtable.
-	expectStatus(t, call(h, "POST", "/events/_compact", ``), http.StatusOK)
+	expectStatus(t, call(h, "POST", "/events/_compact?wait=true", ``), http.StatusOK)
 	expectStatus(t, call(h, "POST", "/events/_bulk", `{"docs":[{"_id":"now","at":"`+at(time.Second)+`"}]}`), http.StatusOK)
 
 	find := func(where string) []string {
@@ -91,7 +91,7 @@ func TestElemMatchRoute(t *testing.T) {
 
 	for _, sealed := range []bool{false, true} {
 		if sealed {
-			expectStatus(t, call(h, "POST", "/orders/_compact", ``), http.StatusOK)
+			expectStatus(t, call(h, "POST", "/orders/_compact?wait=true", ``), http.StatusOK)
 		}
 
 		find := func(where string) []string {

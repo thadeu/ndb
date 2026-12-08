@@ -302,9 +302,14 @@ module Ndb
       client.collection_stats(name)
     end
 
-    def compact
+    def compact(wait: true)
       ready!
-      client.compact(name)
+      client.compact(name, wait: wait)
+    end
+
+    def compact_status
+      ready!
+      client.compact_status(name)
     end
 
     def ensure_index(field)

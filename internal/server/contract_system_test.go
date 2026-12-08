@@ -346,7 +346,7 @@ func TestContractEveryRouteMethodNotAllowed(t *testing.T) {
 		{"/c/_pitr", []string{"GET"}},
 		{"/c/_indexes/f", []string{"PUT", "DELETE"}},
 		{"/c/_stats", []string{"GET"}},
-		{"/c/_compact", []string{"POST"}},
+		{"/c/_compact", []string{"GET", "POST"}},
 		{"/c/_quarantine", []string{"GET"}},
 		{"/c/_doc", []string{"POST"}},
 		{"/c/_bulk", []string{"POST"}},

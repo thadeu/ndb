@@ -24,7 +24,7 @@ func TestClusterByKeepsTheRowsOfOneKeyTogether(t *testing.T) {
 	}
 
 	expectStatus(t, call(h, "POST", "/notes/_bulk", `{"docs":[`+strings.Join(docs, ",")+`]}`), http.StatusOK)
-	expectStatus(t, call(h, "POST", "/notes-2025-01/_compact", ``), http.StatusOK)
+	expectStatus(t, call(h, "POST", "/notes-2025-01/_compact?wait=true", ``), http.StatusOK)
 
 	tenant := `{"query":{"tenant":"t03"},"count":true,"explain":true,"limit":10000}`
 
@@ -40,7 +40,7 @@ func TestClusterByKeepsTheRowsOfOneKeyTogether(t *testing.T) {
 		t.Fatalf("the partition definition has no cluster_by: %s", def)
 	}
 
-	expectStatus(t, call(h, "POST", "/notes-2025-01/_compact", ``), http.StatusOK)
+	expectStatus(t, call(h, "POST", "/notes-2025-01/_compact?wait=true", ``), http.StatusOK)
 
 	if got := explainOf(t, h, "/notes/_search", tenant)["row_groups_read"]; got != float64(1) {
 		t.Fatalf("after cluster_by, a tenant read %v row groups, want 1", got)

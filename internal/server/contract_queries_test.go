@@ -715,7 +715,7 @@ func TestQueriesDeleteByQuery(t *testing.T) {
 	docs := `[{"_id":"c1","status":"failed","n":1},{"_id":"c2","status":"failed","n":2},{"_id":"c3","status":"ok","n":3},{"_id":"c4","status":"ok","n":4}]`
 
 	expectStatus(t, call(h, "POST", "/calls/_bulk", `{"docs":`+docs+`}`), http.StatusOK)
-	expectStatus(t, call(h, "POST", "/calls/_compact", ``), http.StatusOK)
+	expectStatus(t, call(h, "POST", "/calls/_compact?wait=true", ``), http.StatusOK)
 	indexesReady(t, h, "calls")
 
 	cases := map[string]struct {

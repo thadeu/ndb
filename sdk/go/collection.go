@@ -373,13 +373,31 @@ func (c *Coll[T]) Stats(ctx context.Context) (map[string]any, error) {
 	return out, c.call(ctx, http.MethodGet, "_stats", nil, &out)
 }
 
-// Compact seals the memtable and merges every segment now
-// (POST /{coll}/_compact). It answers the segments and bytes before and
-// after.
+// Compact seals the memtable, merges every segment and waits for the end
+// (POST /{coll}/_compact?wait=true). It answers the segments and bytes
+// before and after. On a large collection it takes minutes: StartCompact
+// does not wait.
 func (c *Coll[T]) Compact(ctx context.Context) (map[string]any, error) {
 	var out map[string]any
 
+	return out, c.call(ctx, http.MethodPost, "_compact?wait=true", nil, &out)
+}
+
+// StartCompact starts the compaction in the background and answers at once
+// with its state (POST /{coll}/_compact): running, started_at, the segments
+// before and now. One that runs already is not started again.
+func (c *Coll[T]) StartCompact(ctx context.Context) (map[string]any, error) {
+	var out map[string]any
+
 	return out, c.call(ctx, http.MethodPost, "_compact", nil, &out)
+}
+
+// CompactStatus is the compaction that runs, or the last one that ended
+// since the collection opened (GET /{coll}/_compact).
+func (c *Coll[T]) CompactStatus(ctx context.Context) (map[string]any, error) {
+	var out map[string]any
+
+	return out, c.call(ctx, http.MethodGet, "_compact", nil, &out)
 }
 
 // EnsureIndex adds a secondary index on field and builds it in the

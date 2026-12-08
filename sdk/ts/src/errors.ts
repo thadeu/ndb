@@ -18,6 +18,7 @@ export type ErrorCode =
   | 'line_too_large'
   | 'not_ready'
   | 'overloaded'
+  | 'compact_failed'
   | 'closed'
   | 'watch_lagged'
   | 'invalid_position'

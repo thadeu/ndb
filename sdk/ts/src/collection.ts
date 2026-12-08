@@ -498,9 +498,18 @@ export class Collection<F extends Fields> {
     return this.send('GET', '_stats')
   }
 
-  // Seals the memtable and merges every segment now (POST /{coll}/_compact).
-  compact(): Promise<Record<string, unknown>> {
-    return this.send('POST', '_compact')
+  // Seals the memtable and merges every segment (POST /{coll}/_compact).
+  // It waits for the end, which takes minutes on a large collection; with
+  // { wait: false } it answers at once with the state of the compaction,
+  // which runs in the background.
+  compact(opts: { wait?: boolean } = {}): Promise<Record<string, unknown>> {
+    return this.send('POST', opts.wait === false ? '_compact' : '_compact?wait=true')
+  }
+
+  // The compaction that runs, or the last one that ended since the
+  // collection opened (GET /{coll}/_compact).
+  compactStatus(): Promise<Record<string, unknown>> {
+    return this.send('GET', '_compact')
   }
 
   // Adds a secondary index and builds it in the background. Returns the

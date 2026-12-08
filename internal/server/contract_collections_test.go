@@ -210,7 +210,7 @@ func TestContractUniqueAddedOnDuplicateData(t *testing.T) {
 
 	expectStatus(t, call(h, "POST", "/u/_update/2", `{"update":{"$set":{"s":"c"}}}`), http.StatusOK)
 
-	expectStatus(t, call(h, "POST", "/u/_compact", ""), http.StatusOK)
+	expectStatus(t, call(h, "POST", "/u/_compact?wait=true", ""), http.StatusOK)
 
 	expectStatus(t, call(h, "PUT", "/u", `{"unique":["s"]}`), http.StatusOK)
 
@@ -672,7 +672,7 @@ func TestContractStatsCompactQuarantine(t *testing.T) {
 
 	ccExpect(t, call(h, "GET", "/nope/_stats", ""), http.StatusNotFound, "unknown_collection")
 
-	rec = call(h, "POST", "/posts/_compact", "")
+	rec = call(h, "POST", "/posts/_compact?wait=true", "")
 
 	expectStatus(t, rec, http.StatusOK)
 
@@ -727,7 +727,7 @@ func TestContractCollectionRoutesMethods(t *testing.T) {
 		{"POST", "/posts/_pitr", "GET"},
 		{"GET", "/posts/_indexes/x", "PUT, DELETE"},
 		{"POST", "/posts/_stats", "GET"},
-		{"GET", "/posts/_compact", "POST"},
+		{"PUT", "/posts/_compact", "GET, POST"},
 		{"POST", "/posts/_quarantine", "GET"},
 	} {
 		rec := call(h, c.method, c.path, "")

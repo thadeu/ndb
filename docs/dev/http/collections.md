@@ -277,26 +277,41 @@ const stats = await calls.stats()
 
 ## `POST /{coll}/_compact`
 
-Seals the memtable, then merges every segment into one, and waits for the end. The sealer also compacts in the background; this route is for maintenance.
+Seals the memtable, then merges every segment, **in the background**: the route answers `202` at once with the state of the compaction. On a large collection a compaction takes minutes, so a client does not hold a connection open for it. One compaction runs at a time for a collection: a call while one runs starts none and answers the state of that one. The sealer also compacts in the background; this route is for maintenance (a `cluster_by` to apply, the disk of many updates to get back).
 
-**Answer:** `{"collection","before":{"segments","bytes"},"after":{"segments","bytes"},"duration_ms"}`. **Errors:** `404 unknown_collection`. A direct collection is compacted like an engine one.
+**Answer (`202`):** `{"collection","running":true,"started_at","before":{"segments","bytes"},"after":{"segments","bytes"},"duration_ms"}`. While it runs, `after` is the segments as they are now.
+
+**`?wait=true`** waits for the end, then answers `200` with the same body (`running: false`, `ended_at`, `after` is the result), or `500 compact_failed`. The SDKs and `ndb compact` wait by default.
+
+**Errors:** `404 unknown_collection`. A direct collection is compacted like an engine one.
+
+## `GET /{coll}/_compact`
+
+The compaction that runs, or the last one that ended since the collection opened: the body of `POST`, with `ended_at` and, for one that failed, `error`. With no compaction asked yet, `running` is `false` and there is no `started_at`. Read it to follow a compaction that `POST` started.
 
 ::: code-group
 
 ```bash [curl]
 curl --unix-socket /run/ndb/ndb.sock -X POST http://ndb/calls/_compact
+curl --unix-socket /run/ndb/ndb.sock http://ndb/calls/_compact
 ```
 
 ```go [Go]
-report, err := calls.Compact(ctx)
+report, err := calls.Compact(ctx)       // waits for the end
+state, err := calls.StartCompact(ctx)   // answers at once
+state, err = calls.CompactStatus(ctx)
 ```
 
 ```ruby [Ruby]
-calls.compact
+calls.compact               # waits for the end
+calls.compact(wait: false)  # answers at once
+calls.compact_status
 ```
 
 ```ts [TypeScript]
-const report = await calls.compact()
+const report = await calls.compact()                // waits for the end
+const state = await calls.compact({ wait: false })  // answers at once
+const now = await calls.compactStatus()
 ```
 
 :::
