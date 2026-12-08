@@ -144,6 +144,10 @@ type Keys struct {
 	firsts  [][]byte
 	offsets []int64
 
+	// last is the largest key of a file of ids: with firsts[0], Find knows
+	// that a key outside them is absent with no read of the file.
+	last []byte
+
 	bloom []byte
 
 	pool sync.Pool
@@ -215,6 +219,17 @@ func readKeys(f fs.File) (*Keys, error) {
 		sparse = sparse[8:]
 	}
 
+	if k.meta && len(k.offsets) > 0 {
+		entries, err := k.block(len(k.offsets) - 1)
+		if err != nil {
+			return nil, err
+		}
+
+		if len(entries) > 0 {
+			k.last = entries[len(entries)-1].Key
+		}
+	}
+
 	return k, nil
 }
 
@@ -247,9 +262,20 @@ func (k *Keys) MayHave(key []byte) bool {
 	return bloomHas(k.bloom, key)
 }
 
+// outside tells that key is before the first key or after the last key of a
+// file of ids. An id that grows with time (the ids of the SDKs) is after
+// the last id of every older segment, so an insert reads no key file.
+func (k *Keys) outside(key []byte) bool {
+	if k.last == nil || len(k.firsts) == 0 {
+		return false
+	}
+
+	return bytes.Compare(key, k.firsts[0]) < 0 || bytes.Compare(key, k.last) > 0
+}
+
 // Find returns the first entry of key.
 func (k *Keys) Find(key []byte) (KeyEntry, bool, error) {
-	if !k.MayHave(key) {
+	if k.outside(key) || !k.MayHave(key) {
 		return KeyEntry{}, false, nil
 	}
 
