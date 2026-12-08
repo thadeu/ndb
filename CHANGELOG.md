@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.39.0] - 2026-12-08
+
 ### Changed
 
 - **Breaking: `POST /{coll}/_compact` runs in the background.** It answers `202` at once with the state of the compaction (`running`, `started_at`, the segments before and now); it waited for the end, minutes on a large collection, so a browser or a proxy closed the connection and nothing told how the compaction went. `GET /{coll}/_compact` gives the compaction that runs or the last one that ended, with its error if it failed. One compaction runs at a time for a collection. `?wait=true` waits for the end as before. The SDKs and `ndb compact` still wait by default (`Compact`, `compact`), and can start one and read its state: Go `StartCompact` and `CompactStatus`, Ruby `compact(wait: false)` and `compact_status`, TypeScript `compact({ wait: false })` and `compactStatus()`. An SDK of an older version gets the `202` and does not wait.
@@ -970,7 +972,8 @@ First release.
 - Release tooling: static binaries for Linux and macOS, multi-arch image at `ghcr.io/thadeu/ndb`.
 - Docs in `docs/dev/`, a docs site, and deploy examples (single VM, cross-VM with WireGuard).
 
-[Unreleased]: https://github.com/thadeu/ndb/compare/v1.38.0...HEAD
+[Unreleased]: https://github.com/thadeu/ndb/compare/v1.39.0...HEAD
+[1.39.0]: https://github.com/thadeu/ndb/compare/v1.38.0...v1.39.0
 [1.38.0]: https://github.com/thadeu/ndb/compare/v1.37.1...v1.38.0
 [1.37.1]: https://github.com/thadeu/ndb/compare/v1.37.0...v1.37.1
 [1.37.0]: https://github.com/thadeu/ndb/compare/v1.36.0...v1.37.0
