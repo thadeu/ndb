@@ -2,6 +2,6 @@
 
 module Ndb
   module Rails
-    VERSION = "1.41.0"
+    VERSION = "1.41.1"
   end
 end

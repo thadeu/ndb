@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.41.1] - 2026-12-08
+
 ### Fixed
 
 - **A sorted page with a count is read in index order again.** A search with `sort`, `limit` and `count` read every match to count it, so it did not read the page in the order of the index of the sort field: a page of 100 rows of 2 million read 2 million documents (`"plan": "scan"`, seconds). An answer envelope counts by default since 1.41.0, so every sorted page of a console paid that. The page is now read in index order, and the count is a second read that fetches no document.
@@ -988,7 +990,8 @@ First release.
 - Release tooling: static binaries for Linux and macOS, multi-arch image at `ghcr.io/thadeu/ndb`.
 - Docs in `docs/dev/`, a docs site, and deploy examples (single VM, cross-VM with WireGuard).
 
-[Unreleased]: https://github.com/thadeu/ndb/compare/v1.41.0...HEAD
+[Unreleased]: https://github.com/thadeu/ndb/compare/v1.41.1...HEAD
+[1.41.1]: https://github.com/thadeu/ndb/compare/v1.41.0...v1.41.1
 [1.41.0]: https://github.com/thadeu/ndb/compare/v1.40.0...v1.41.0
 [1.40.0]: https://github.com/thadeu/ndb/compare/v1.39.0...v1.40.0
 [1.39.0]: https://github.com/thadeu/ndb/compare/v1.38.0...v1.39.0
