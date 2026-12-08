@@ -55,6 +55,7 @@ token lockout. See `docs/dev/security.md`.
 | `sdk/rails` | gem `ndb-rails` (models, `Ndb::Streams` consumers, `bundle exec ndb streams`) |
 | `sdk/ts` | npm `@thadeu/ndb` (also `@thadeu/ndb/ioredis` and `@thadeu/ndb/node-redis`) |
 | `sdk/offline` | npm `@ndbcorp/offline`: the query language on the device (IndexedDB, SQLite, React hooks), no daemon |
+| `sdk/qs` | npm `@ndbcorp/qs`: typed state in the URL query string (plain JS, `/react`, `/hotwire`); not part of ndb, docs only in its README |
 | `docs/dev/` | all docs; `docs/dev/http.md` + `docs/dev/http/` is the API contract |
 | `docs-site/` | VitePress site built from `docs/dev/` (no copies) |
 | `examples/` | runnable examples (not in CI; `cd examples && make check`) |
@@ -79,6 +80,7 @@ test/smoke.sh
 (cd sdk/rails && bundle exec rake test)
 (cd sdk/ts && pnpm test && pnpm lint && pnpm typecheck)
 (cd sdk/offline && pnpm test && pnpm lint && pnpm typecheck)
+(cd sdk/qs && pnpm test && pnpm lint && pnpm typecheck)
 ```
 
 - Heavy tests (kill loops, crash loops, long comparisons) start with `if testing.Short() { t.Skip(...) }`.

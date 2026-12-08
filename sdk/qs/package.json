@@ -1,0 +1,106 @@
+{
+  "name": "@ndbcorp/qs",
+  "version": "1.37.1",
+  "description": "Type-safe state in the URL query string: plain JS, React and Hotwire",
+  "keywords": [
+    "query-string",
+    "url",
+    "search-params",
+    "state",
+    "react",
+    "hotwire",
+    "stimulus",
+    "turbo"
+  ],
+  "homepage": "https://github.com/thadeu/ndb/tree/main/sdk/qs#readme",
+  "bugs": {
+    "url": "https://github.com/thadeu/ndb/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/thadeu/ndb.git",
+    "directory": "sdk/qs"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
+    },
+    "./react": {
+      "import": {
+        "types": "./dist/react.d.ts",
+        "default": "./dist/react.js"
+      },
+      "require": {
+        "types": "./dist/react.d.cts",
+        "default": "./dist/react.cjs"
+      }
+    },
+    "./hotwire": {
+      "import": {
+        "types": "./dist/hotwire.d.ts",
+        "default": "./dist/hotwire.js"
+      },
+      "require": {
+        "types": "./dist/hotwire.d.cts",
+        "default": "./dist/hotwire.cjs"
+      }
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsup",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@stylistic/eslint-plugin": "^5.10.0",
+    "@hotwired/stimulus": "^3.2.2",
+    "@testing-library/react": "^16.3.3",
+    "@types/node": "^26.6.6",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "eslint": "^10.14.0",
+    "happy-dom": "^21.0.4",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tsup": "^9.0.0",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.72.1",
+    "vitest": "^5.1.0"
+  },
+  "license": "MIT",
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
+  "peerDependencies": {
+    "react": ">=18",
+    "@hotwired/stimulus": ">=3"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    },
+    "@hotwired/stimulus": {
+      "optional": true
+    }
+  }
+}
