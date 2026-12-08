@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.40.0] - 2026-12-08
+
 ### Added
 
 - **The answer envelope.** `"envelope": true` in the body of a `_search` or an `_aggregate`, or `Accept: application/vnd.ndb+json`, answers one JSON object with the page data and the rows: `{"took_ms", "total": {"value", "relation"}, "next", "plan", "examined", "explain", "rows"}`. A client that reads only the body (a no-code tool, a `curl` piped to `jq`) can page with `next` and show a total. `total` is there with `count`, `explain` with `"explain": true`, `next` when there is a next page. The headers are still sent and an answer with no envelope does not change; the SDKs do not use it.
@@ -976,7 +978,8 @@ First release.
 - Release tooling: static binaries for Linux and macOS, multi-arch image at `ghcr.io/thadeu/ndb`.
 - Docs in `docs/dev/`, a docs site, and deploy examples (single VM, cross-VM with WireGuard).
 
-[Unreleased]: https://github.com/thadeu/ndb/compare/v1.39.0...HEAD
+[Unreleased]: https://github.com/thadeu/ndb/compare/v1.40.0...HEAD
+[1.40.0]: https://github.com/thadeu/ndb/compare/v1.39.0...v1.40.0
 [1.39.0]: https://github.com/thadeu/ndb/compare/v1.38.0...v1.39.0
 [1.38.0]: https://github.com/thadeu/ndb/compare/v1.37.1...v1.38.0
 [1.37.1]: https://github.com/thadeu/ndb/compare/v1.37.0...v1.37.1
