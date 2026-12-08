@@ -638,6 +638,10 @@ func (c *Collection) Query(ctx context.Context, q *query.Query) (Page, error) {
 		return c.pageFromSnapshot(q, snapID, cur)
 	}
 
+	if page, count, ok := c.orderedAndCount(q); ok {
+		return c.pageThenCount(ctx, page, count)
+	}
+
 	src := c.source(q)
 
 	defer src.release()
@@ -686,6 +690,58 @@ func (c *Collection) Query(ctx context.Context, q *query.Query) (Page, error) {
 	}
 
 	return page, nil
+}
+
+// orderedAndCount splits a sorted page with a count in two reads, when the
+// page with no count is a read in index order: the page, and the count
+// alone (no sort, one row). A count reads every match, so the one read of
+// both would be a scan that keeps the top of all the rows; the two reads
+// fetch the rows of the page and count with no document. ok is false when
+// q is not such a page.
+func (c *Collection) orderedAndCount(q *query.Query) (page, count *query.Query, ok bool) {
+	if !q.Count || len(q.Sort) == 0 {
+		return nil, nil, false
+	}
+
+	p := *q
+	p.Count, p.CountUpTo = false, 0
+
+	c.mu.RLock()
+	ordered := c.orderFor(&p) != nil
+	c.mu.RUnlock()
+
+	if !ordered {
+		return nil, nil, false
+	}
+
+	n := *q
+	n.Sort, n.After, n.Skip, n.Limit, n.Explain = nil, "", 0, 1, false
+
+	return &p, &n, true
+}
+
+// pageThenCount runs the two reads of orderedAndCount and gives the page
+// with the total of the count. The two reads are not one view of the
+// collection: a write between them can change the total by its rows.
+func (c *Collection) pageThenCount(ctx context.Context, page, count *query.Query) (Page, error) {
+	out, err := c.Query(ctx, page)
+	if err != nil {
+		return Page{}, err
+	}
+
+	counted, err := c.Query(ctx, count)
+	if err != nil {
+		return Page{}, err
+	}
+
+	out.Total, out.TotalGTE = counted.Total, counted.TotalGTE
+	out.Examined += counted.Examined
+
+	if out.Explain != nil && counted.Total != nil {
+		out.Explain.RowsMatched = *counted.Total
+	}
+
+	return out, nil
 }
 
 // setTotal is the total of a count: over the number of a capped count,
