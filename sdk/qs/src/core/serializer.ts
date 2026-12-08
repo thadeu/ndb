@@ -1,6 +1,6 @@
 import { resolveOptions } from './options'
 import type { ParserMap, ValueOf } from './parsers'
-import { renderSearch, toSearchParams } from './search'
+import { renderSearch } from './search'
 import { writeValue } from './value'
 
 export type SerializeValues<M extends ParserMap> = { [K in keyof M]?: ValueOf<M[K]> | null }
@@ -54,6 +54,7 @@ function split(base: Base) {
   const rest = hashAt === -1 ? base : base.slice(0, hashAt)
   const queryAt = rest.indexOf('?')
   const path = queryAt === -1 ? rest : rest.slice(0, queryAt)
+  const params = new URLSearchParams(queryAt === -1 ? '' : rest.slice(queryAt + 1))
 
-  return { path, params: new URLSearchParams(toSearchParams(rest)), hash }
+  return { path, params, hash }
 }

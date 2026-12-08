@@ -199,6 +199,9 @@ describe('serializer and loader', () => {
     expect(link({ q: 'a b', page: 2 })).toBe('?q=a+b&page=2')
     expect(link({ page: 1 })).toBe('')
     expect(link('/list?x=1&page=4#top', { page: null })).toBe('/list?x=1#top')
+    expect(link('/list', { page: 2 })).toBe('/list?page=2')
+    expect(link('/list#top', { q: 'a' })).toBe('/list?q=a#top')
+    expect(link('?page=4', { q: 'a' })).toBe('?page=4&q=a')
     expect(link(new URL('https://a.test/p?q=z'), { page: 3 })).toBe('https://a.test/p?q=z&page=3')
   })
 
