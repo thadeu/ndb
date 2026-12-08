@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.41.0] - 2026-12-08
+
 ### Changed
 
 - **An answer envelope counts by default.** A `_search` or an `_aggregate` that answers an envelope has `total` with no `count` in the body, as a search of OpenSearch has its total hits: `"count": false` turns the count off, and `"count": N` counts up to N. A count reads every match, so a page with an envelope can take longer than before; an answer with no envelope, and so every SDK, does not change.
@@ -982,7 +984,8 @@ First release.
 - Release tooling: static binaries for Linux and macOS, multi-arch image at `ghcr.io/thadeu/ndb`.
 - Docs in `docs/dev/`, a docs site, and deploy examples (single VM, cross-VM with WireGuard).
 
-[Unreleased]: https://github.com/thadeu/ndb/compare/v1.40.0...HEAD
+[Unreleased]: https://github.com/thadeu/ndb/compare/v1.41.0...HEAD
+[1.41.0]: https://github.com/thadeu/ndb/compare/v1.40.0...v1.41.0
 [1.40.0]: https://github.com/thadeu/ndb/compare/v1.39.0...v1.40.0
 [1.39.0]: https://github.com/thadeu/ndb/compare/v1.38.0...v1.39.0
 [1.38.0]: https://github.com/thadeu/ndb/compare/v1.37.1...v1.38.0
