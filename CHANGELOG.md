@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Changed
+
+- **An answer envelope counts by default.** A `_search` or an `_aggregate` that answers an envelope has `total` with no `count` in the body, as a search of OpenSearch has its total hits: `"count": false` turns the count off, and `"count": N` counts up to N. A count reads every match, so a page with an envelope can take longer than before; an answer with no envelope, and so every SDK, does not change.
+
 ## [1.40.0] - 2026-12-08
 
 ### Added

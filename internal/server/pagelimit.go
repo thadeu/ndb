@@ -57,6 +57,27 @@ func pageWindow(body []byte, maxRows int, code string) ([]byte, error) {
 	return json.Marshal(top)
 }
 
+// countByDefault makes a read that answers an envelope count its matches
+// when its body has no count, as a search of OpenSearch tracks its total
+// hits: "count": false turns the count off. A read with no envelope does
+// not count by default, so the clients that read the headers pay no count. A body that is not a JSON object goes on as is, for
+// the parser to refuse.
+func countByDefault(body []byte) ([]byte, error) {
+	var top map[string]json.RawMessage
+
+	if json.Unmarshal(body, &top) != nil || top == nil {
+		return body, nil
+	}
+
+	if _, ok := top["count"]; ok {
+		return body, nil
+	}
+
+	top["count"] = json.RawMessage("true")
+
+	return json.Marshal(top)
+}
+
 // totalRelation is X-Ndb-Total-Relation: "gte" when a capped count
 // stopped over its number (the total is a floor), "eq" when it is exact.
 func totalRelation(gte bool) string {

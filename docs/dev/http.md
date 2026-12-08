@@ -178,7 +178,9 @@ A `_search` and an `_aggregate` answer the rows, and the page data in the header
 }
 ```
 
-- `total` is there with `count` (`true` or a number), `explain` with `"explain": true`, and `next` when there is a next page: pass it as `after`.
+- `total` is there by default: an envelope counts every match, as `"count": true` does, and `relation` is `eq`. `"count": N` counts up to N, and `"count": false` gives no `total`: a count reads every match, so turn it off or cap it when the page does not show a total. An answer with no envelope does not count by default.
+- `limit` is the size of one page, not a cap on the matches. `next` is there when more rows match after this page: pass it as `after` to read them, or ignore it.
+- `explain` is there with `"explain": true`.
 - In an `_aggregate`, `rows` are the output rows (the groups) and `examined` is the documents the stages read.
 - The answer is JSON, also when `Accept` asks for NDJSON. The headers are still sent. An error keeps its shape, `{"error": {...}}`.
 - It costs the format only: the same read and the same values. The SDKs do not use it: they read the headers.

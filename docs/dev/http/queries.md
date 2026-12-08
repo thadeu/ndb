@@ -16,7 +16,7 @@ Finds documents. No `query` matches every document.
 | `limit` | int | 100 | rows of one page: 1 to `max_limit` (default 10 000) |
 | `skip` | int | 0 | rows to skip (offset pages); `skip` + `limit` is at most `max_limit` |
 | `after` | string | none | the `X-Ndb-Next` of the previous page (cursor pages) |
-| `count` | bool or int | `false` | add `X-Ndb-Total`, the number of matches. A number N counts up to N (as `track_total_hits` of OpenSearch): the read stops once the page is full and the count is over N, and the answer is `X-Ndb-Total: N` with `X-Ndb-Total-Relation: gte`. `X-Ndb-Total-Relation` is `eq` when the total is exact. |
+| `count` | bool or int | `false`; `true` with `envelope` | add `X-Ndb-Total`, the number of matches. A number N counts up to N (as `track_total_hits` of OpenSearch): the read stops once the page is full and the count is over N, and the answer is `X-Ndb-Total: N` with `X-Ndb-Total-Relation: gte`. `X-Ndb-Total-Relation` is `eq` when the total is exact. |
 | `envelope` | bool | `false` | answer one JSON object with the page data and the rows, `{"took_ms","total","next","plan","examined","explain","rows"}`, for a client that reads only the body. `Accept: application/vnd.ndb+json` asks for it too. Also on `_aggregate`. See [The answer envelope](../http.md#the-answer-envelope). |
 | `versions` | bool | `false` | add `_v` to each row |
 | `snapshot` | bool | `false` | keep the first snapshot for 60 s so all pages see the same data |
@@ -137,7 +137,7 @@ Runs a pipeline: `$match`, `$unwind`, `$group`, `$sort`, `$limit`, `$skip`, `$pr
 |---|---|---|---|
 | `pipeline` | object[] | required | the stages |
 | `limit`, `skip`, `after` | | `limit` 100 | pages over the output rows, with the page size of `_search` (an error is `invalid_pipeline`). The stages still read every matching document: the values of each group are exact, only the rows of the answer are paged. A `$limit` stage is not cut. |
-| `count` | bool | `false` | add `X-Ndb-Total`, the number of output rows |
+| `count` | bool | `false`; `true` with `envelope` | add `X-Ndb-Total`, the number of output rows |
 | `explain` | bool | `false` | add `X-Ndb-Explain` |
 
 **Answer:** the output rows, with the same formats and headers as `_search`. **Errors:** `invalid_pipeline`, `422 group_limit_exceeded`, the cursor errors.

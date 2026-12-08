@@ -76,10 +76,10 @@ func TestAnEnvelopePutsThePageDataInTheBody(t *testing.T) {
 		t.Fatalf("the headers do not carry the same page data: %v", rec.Header())
 	}
 
-	// The cursor of the body gives the next page.
+	// The cursor of the body gives the next page, which counts by default.
 	next := envelopeOf(t, call(h, "POST", "/notes/_search", fmt.Sprintf(`{"envelope":true,"query":{"tenant":"t1"},"sort":{"n":1},"limit":4,"after":%q}`, e.Next)))
 
-	if len(next.Rows) != 4 || !strings.Contains(string(next.Rows[0]), `"n13"`) || next.Total != nil || next.Explain != nil {
+	if len(next.Rows) != 4 || !strings.Contains(string(next.Rows[0]), `"n13"`) || next.Total == nil || next.Total.Value != 10 || next.Explain != nil {
 		t.Fatalf("next page = %+v", next)
 	}
 

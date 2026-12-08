@@ -145,6 +145,14 @@ func (s *Server) read(w http.ResponseWriter, r *http.Request, db *engine.DB, too
 		return
 	}
 
+	if envelope {
+		if body, err = countByDefault(body); err != nil {
+			writeError(w, err)
+
+			return
+		}
+	}
+
 	began := time.Now()
 
 	page, err := run(r.Context(), body)
