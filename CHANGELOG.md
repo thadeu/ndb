@@ -6,6 +6,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Changed
+
+- **A compaction waits for a bulk load.** While the writes fill the memtable faster than it seals, the compaction does not start: it took the CPU that the seals need, and the writes wait for the seals. The small segments wait (16 at most) and are merged when the writes calm down, 4 at a time. On one core, a load of 500 000 documents of 1 KB with 5 indexes went from 16.7k to 23k documents a second, with 24% less CPU during the load; the CPU of the compaction is the same, after the load. Reads right after the load were not slower.
+- **An insert does not read a key file for a new id.** Each insert asks the sealed segments for its `_id`; a false positive of the bloom filter read one block of the file (about one insert in six with 20 segments). A key file of ids now knows its first and last id, so an id that grows with time (the ids of the SDKs) reads nothing.
+- **A compaction reads the documents of a segment one row group at a time.** It read the `_raw` column page by page, a few reads of the file for each page; it now reads a row group with one buffer of 1 MiB.
+
 ## [1.36.0] - 2026-12-07
 
 ### Added

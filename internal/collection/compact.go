@@ -429,6 +429,10 @@ func (c *Collection) mergedRows(plan compactPlan, tombs []segment.Row) func(fn f
 			}
 		}
 
+		// The rows of a segment come in row order (a merge in insertion
+		// order): each segment gets a read that takes a row group at a time.
+		seq := map[*segRef]func(int) ([]byte, error){}
+
 		for i, lr := range plan.live {
 			if i&1023 == 0 && c.seal.stopping() {
 				return errStopped
@@ -438,7 +442,13 @@ func (c *Collection) mergedRows(plan compactPlan, tombs []segment.Row) func(fn f
 				continue
 			}
 
-			raw, err := lr.r.Raw(lr.row)
+			read, ok := seq[lr.r]
+			if !ok {
+				read = rawSeqOf(lr.r)
+				seq[lr.r] = read
+			}
+
+			raw, err := read(lr.row)
 			if err != nil {
 				return err
 			}
@@ -450,6 +460,18 @@ func (c *Collection) mergedRows(plan compactPlan, tombs []segment.Row) func(fn f
 
 		return nil
 	}
+}
+
+// rawSeqOf is the read of the documents of r for rows asked in row order
+// (segment RawSeq), or Raw when the reader has none.
+func rawSeqOf(r *segRef) func(int) ([]byte, error) {
+	if s, ok := r.Reader.(interface {
+		RawSeq() func(row int) ([]byte, error)
+	}); ok {
+		return s.RawSeq()
+	}
+
+	return r.Raw
 }
 
 func visibleTo(vis *query.Query, raw []byte) bool {
@@ -750,6 +772,11 @@ func (c *Collection) pickRun() (int, int, bool) {
 		switch {
 		case small && start < 0:
 			start, rows = i, s.readers[i].nlive
+		case small && i-start >= s.compactMin:
+			// A run is compactMin segments, also when more wait (after a
+			// bulk load, compactDeferred): the merged segments have the
+			// size they have when each run is merged as soon as it is full.
+			return start, i, true
 		case small:
 			rows += s.readers[i].nlive
 		case start >= 0:

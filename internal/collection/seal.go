@@ -13,6 +13,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	bolt "go.etcd.io/bbolt"
@@ -98,6 +99,10 @@ type sealer struct {
 	// sealJob and compactJob run on the scheduler (schedule.go).
 	sealJob    *job
 	compactJob *job
+
+	// pressed is the last time the writes pressed the seal (unix nano): a
+	// seal for size, or a write held by waitRoom. See compactDeferred.
+	pressed atomic.Int64
 }
 
 // checkpoint is the value of meta.bolt: the WAL end covered by the
@@ -830,6 +835,54 @@ func (c *Collection) sealDue(now time.Time) bool {
 	return dirty && now.Sub(s.last) >= s.age
 }
 
+// sealForSize tells whether the memtable is over its size limit or the
+// write buffer of the daemon: the writes fill it faster than its age.
+func (c *Collection) sealForSize() bool {
+	c.mu.RLock()
+
+	defer c.mu.RUnlock()
+
+	return (c.memBytes > 0 && c.memBytes >= c.seal.bytes) || c.shared.overBudget(c, c.memBytes)
+}
+
+// DeferredSegments is how many small segments a collection may hold while
+// the compaction waits for the writes (compactDeferred). Over it, the
+// compaction runs beside the writes, so the reads have a limit of segments.
+const DeferredSegments = 16
+
+// compactQuietTicks is how many ticks with no pressure from the writes the
+// compaction waits before it starts again.
+const compactQuietTicks = 5
+
+// compactDeferred tells the compaction to wait. A compaction and a seal
+// share the CPU, and the writes wait for the seal when the memtable is
+// full (waitRoom): a compaction during a bulk load makes the writes slower
+// and does more work, because it merges again what it merged a moment
+// before. So while the writes press the seal (a seal for size or a held
+// write in the last compactQuietTicks ticks), the small segments wait, up
+// to DeferredSegments of them. They are merged when the writes calm down.
+func (c *Collection) compactDeferred(now time.Time) bool {
+	s := c.seal
+
+	if now.UnixNano()-s.pressed.Load() >= int64(compactQuietTicks*s.tick) {
+		return false
+	}
+
+	c.mu.RLock()
+
+	defer c.mu.RUnlock()
+
+	small := 0
+
+	for _, r := range s.readers {
+		if r.nlive < smallSegmentRows {
+			small++
+		}
+	}
+
+	return small < DeferredSegments
+}
+
 // writeHold is how many times its seal size a memtable may grow before
 // writes wait for a seal (waitRoom).
 const writeHold = 2
@@ -855,6 +908,7 @@ func (c *Collection) waitRoom(ctx context.Context) error {
 			return nil
 		}
 
+		s.pressed.Store(time.Now().UnixNano())
 		s.sealJob.poke(time.Now())
 
 		select {
@@ -927,6 +981,10 @@ func (c *Collection) sealTick() time.Time {
 	now := time.Now()
 
 	if c.sealDue(now) {
+		if c.sealForSize() {
+			s.pressed.Store(now.UnixNano())
+		}
+
 		if err := c.Seal(); err != nil && !errors.Is(err, errStopped) {
 			slog.Error("seal failed, retrying on the next tick", "collection", c.def.Name, "err", err)
 		}
@@ -968,6 +1026,10 @@ func earliest(a, b time.Time) time.Time {
 func (c *Collection) compactTick() time.Time {
 	s := c.seal
 	now := time.Now()
+
+	if c.compactDeferred(now) {
+		return now.Add(s.tick)
+	}
 
 	if lo, hi, ok := c.pickRun(); ok {
 		err := c.compactRange(lo, hi)
