@@ -4,7 +4,7 @@ go 1.26.10
 
 require (
 	github.com/redis/go-redis/v9 v9.23.0
-	github.com/thadeu/ndb/sdk/go v1.36.0
+	github.com/thadeu/ndb/sdk/go v1.37.0
 )
 
 require (

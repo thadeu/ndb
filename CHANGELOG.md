@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.37.0] - 2026-12-08
+
 ### Changed
 
 - **A compaction waits for a bulk load.** While the writes fill the memtable faster than it seals, the compaction does not start: it took the CPU that the seals need, and the writes wait for the seals. The small segments wait (16 at most) and are merged when the writes calm down, 4 at a time. On one core, a load of 500 000 documents of 1 KB with 5 indexes went from 16.7k to 23k documents a second, with 24% less CPU during the load; the CPU of the compaction is the same, after the load. Reads right after the load were not slower.
@@ -952,7 +954,8 @@ First release.
 - Release tooling: static binaries for Linux and macOS, multi-arch image at `ghcr.io/thadeu/ndb`.
 - Docs in `docs/dev/`, a docs site, and deploy examples (single VM, cross-VM with WireGuard).
 
-[Unreleased]: https://github.com/thadeu/ndb/compare/v1.36.0...HEAD
+[Unreleased]: https://github.com/thadeu/ndb/compare/v1.37.0...HEAD
+[1.37.0]: https://github.com/thadeu/ndb/compare/v1.36.0...v1.37.0
 [1.36.0]: https://github.com/thadeu/ndb/compare/v1.35.0...v1.36.0
 [1.35.0]: https://github.com/thadeu/ndb/compare/v1.34.0...v1.35.0
 [1.34.0]: https://github.com/thadeu/ndb/compare/v1.33.0...v1.34.0
