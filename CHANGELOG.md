@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.44.2] - 2026-12-09
+
 ### Fixed
 
 - **The count of a sorted page with no filter reads no document.** A sorted page with a count is two reads (the page in index order, then the count). The count kept one row, so each part of each segment read its first row group to find it: over 10 million documents in 46 segments, `{"sort": {"issued_at": -1}, "limit": 100}` with an answer envelope read 450 000 documents and took 1.5 s, and 0.1 s with `"count": false`. The count now keeps no row: a row group whose live rows all match is counted from its live bits and is not read. A count with a filter that an index answers alone gets the same.
@@ -1032,7 +1034,8 @@ First release.
 - Release tooling: static binaries for Linux and macOS, multi-arch image at `ghcr.io/thadeu/ndb`.
 - Docs in `docs/dev/`, a docs site, and deploy examples (single VM, cross-VM with WireGuard).
 
-[Unreleased]: https://github.com/thadeu/ndb/compare/v1.44.1...HEAD
+[Unreleased]: https://github.com/thadeu/ndb/compare/v1.44.2...HEAD
+[1.44.2]: https://github.com/thadeu/ndb/compare/v1.44.1...v1.44.2
 [1.44.1]: https://github.com/thadeu/ndb/compare/v1.44.0...v1.44.1
 [1.44.0]: https://github.com/thadeu/ndb/compare/v1.43.2...v1.44.0
 [1.43.2]: https://github.com/thadeu/ndb/compare/v1.43.1...v1.43.2
