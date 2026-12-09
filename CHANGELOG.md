@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.43.1] - 2026-12-09
+
 ### Fixed
 
 - **A sorted page of a few indexed rows does not walk the index of the sort field.** A search whose filter an index answers with a few rows, sorted by another indexed field (`customer_doc = x`, `sort issued_at -1`), read in the order of the sort index: it walked the whole key file of each segment to find its rows, 100 ms and more on 2 million documents for 54 rows. Such a page now reads the rows that the index of the filter gives and sorts them.
@@ -998,7 +1000,8 @@ First release.
 - Release tooling: static binaries for Linux and macOS, multi-arch image at `ghcr.io/thadeu/ndb`.
 - Docs in `docs/dev/`, a docs site, and deploy examples (single VM, cross-VM with WireGuard).
 
-[Unreleased]: https://github.com/thadeu/ndb/compare/v1.43.0...HEAD
+[Unreleased]: https://github.com/thadeu/ndb/compare/v1.43.1...HEAD
+[1.43.1]: https://github.com/thadeu/ndb/compare/v1.43.0...v1.43.1
 [1.43.0]: https://github.com/thadeu/ndb/compare/v1.42.0...v1.43.0
 [1.42.0]: https://github.com/thadeu/ndb/compare/v1.41.1...v1.42.0
 [1.41.1]: https://github.com/thadeu/ndb/compare/v1.41.0...v1.41.1
