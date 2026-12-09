@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.43.2] - 2026-12-09
+
 ### Fixed
 
 - **A sorted page takes the compound index with the fewest rows, and a short page reads a little further, not every segment.** With two compound indexes that give the order of a page (`"municipality_ibge,issued_at"` and `"tenant_id,issued_at"` for a filter on both fields), the read took the first by name: with a city of 100 000 notes and a tenant of 30 000, it read 35 000 documents for a page of 1000. It now takes the index whose bound values have the fewest rows. And when another condition (`status`) fails some rows, the page was short at the key of its last row and each segment read its own page again; the read now goes on to the key of a later row. That page reads 2000 documents, not 35 000.
@@ -1004,7 +1006,8 @@ First release.
 - Release tooling: static binaries for Linux and macOS, multi-arch image at `ghcr.io/thadeu/ndb`.
 - Docs in `docs/dev/`, a docs site, and deploy examples (single VM, cross-VM with WireGuard).
 
-[Unreleased]: https://github.com/thadeu/ndb/compare/v1.43.1...HEAD
+[Unreleased]: https://github.com/thadeu/ndb/compare/v1.43.2...HEAD
+[1.43.2]: https://github.com/thadeu/ndb/compare/v1.43.1...v1.43.2
 [1.43.1]: https://github.com/thadeu/ndb/compare/v1.43.0...v1.43.1
 [1.43.0]: https://github.com/thadeu/ndb/compare/v1.42.0...v1.43.0
 [1.42.0]: https://github.com/thadeu/ndb/compare/v1.41.1...v1.42.0
