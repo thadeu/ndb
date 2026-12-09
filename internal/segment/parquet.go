@@ -262,9 +262,9 @@ func encodeTo(w io.Writer, rows Rows, indexed []string, known *Schema) (Info, er
 			return err
 		}
 
-		row, fits := enc.row(r, cells)
+		row, fits, placed := enc.row(r, cells)
 
-		loose.add(cells, bad)
+		loose.add(cells, bad, placed)
 
 		if known != nil {
 			if !fits || known.drifts(cells, bad) {
@@ -410,8 +410,9 @@ func newEncoder(schema *parquet.Schema, columns []column) encoder {
 }
 
 // row is the parquet row of r. fits is false when a cell does not have the
-// kind of its column (it goes to _rest).
-func (e encoder) row(r Row, cells map[string]cell) (parquet.Row, bool) {
+// kind of its column (it goes to _rest). placed is how many cells have a
+// column.
+func (e encoder) row(r Row, cells map[string]cell) (out parquet.Row, fits bool, placed int) {
 	vals := make([][]parquet.Value, e.n)
 
 	vals[e.leaves["_id"]] = []parquet.Value{parquet.ValueOf(r.ID).Level(0, 0, e.leaves["_id"])}
@@ -422,11 +423,15 @@ func (e encoder) row(r Row, cells map[string]cell) (parquet.Row, bool) {
 	vals[e.leaves["_raw"]] = []parquet.Value{parquet.ValueOf(string(r.Raw)).Level(0, 0, e.leaves["_raw"])}
 
 	rest := map[string]json.RawMessage{}
-	fits := true
+	fits = true
 
 	for _, c := range e.columns {
 		idx := e.leaves[c.name]
 		cl, ok := cells[c.name]
+
+		if ok {
+			placed++
+		}
 
 		switch {
 		case !ok:
@@ -442,13 +447,11 @@ func (e encoder) row(r Row, cells map[string]cell) (parquet.Row, bool) {
 
 	vals[e.leaves["_rest"]] = []parquet.Value{restValue(rest, e.leaves["_rest"])}
 
-	var out parquet.Row
-
 	for _, v := range vals {
 		out = append(out, v...)
 	}
 
-	return out, fits
+	return out, fits, placed
 }
 
 func valuesOf(cl cell, idx int) []parquet.Value {

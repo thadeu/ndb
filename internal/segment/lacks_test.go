@@ -29,13 +29,13 @@ func TestSegmentTellsThatNoDocumentHasAField(t *testing.T) {
 	defer r.Close()
 
 	for path, want := range map[string]bool{
-		"nope":            true,
-		"customer. email": true,
-		"customer.phone":  true,
-		"status.deep":     true,
-		"empty":           true,
-		"none":            true,
-		"customer.name":   true,
+		"nope":           true,
+		"custmer.email":  true,
+		"customer.phone": true,
+		"status.deep":    true,
+		"empty":          true,
+		"none":           true,
+		"customer.name":  true,
 
 		"status":         false,
 		"customer.email": false,

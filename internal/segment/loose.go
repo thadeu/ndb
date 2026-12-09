@@ -23,10 +23,24 @@ func looseOf(columns []column) *loosePaths {
 	return l
 }
 
-// add takes the cells and the bad paths of one document.
-func (l *loosePaths) add(cells map[string]cell, bad []string) {
+// add takes the cells and the bad paths of one document. placed is how
+// many of the cells have a column: when the others are all reserved paths
+// (_id), which is the common document, the cells are not walked.
+func (l *loosePaths) add(cells map[string]cell, bad []string, placed int) {
 	for _, p := range bad {
 		l.paths[p] = true
+	}
+
+	others := len(cells) - placed
+
+	for p := range reserved {
+		if _, ok := cells[p]; ok {
+			others--
+		}
+	}
+
+	if others <= 0 {
+		return
 	}
 
 	for p := range cells {
