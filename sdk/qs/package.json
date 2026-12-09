@@ -1,6 +1,6 @@
 {
   "name": "@ndbcorp/qs",
-  "version": "1.44.0",
+  "version": "1.44.1",
   "description": "Type-safe state in the URL query string: plain JS, React and Hotwire",
   "keywords": [
     "query-string",

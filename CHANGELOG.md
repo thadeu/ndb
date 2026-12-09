@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.44.1] - 2026-12-09
+
 ### Added
 
 - **`ndb_write_wait_seconds` in `GET /_metrics`, and a log line for a long wait.** The time a write waits for room in the memtable was in no metric (`ndb_commit_seconds` starts after it), so a slow bulk request could not be told from a slow network. The new histogram, one per collection, counts each write that waited, and a wait of 1 s or more is a `WARN` line: `a write waited for room in the memtable`.
@@ -1026,7 +1028,8 @@ First release.
 - Release tooling: static binaries for Linux and macOS, multi-arch image at `ghcr.io/thadeu/ndb`.
 - Docs in `docs/dev/`, a docs site, and deploy examples (single VM, cross-VM with WireGuard).
 
-[Unreleased]: https://github.com/thadeu/ndb/compare/v1.44.0...HEAD
+[Unreleased]: https://github.com/thadeu/ndb/compare/v1.44.1...HEAD
+[1.44.1]: https://github.com/thadeu/ndb/compare/v1.44.0...v1.44.1
 [1.44.0]: https://github.com/thadeu/ndb/compare/v1.43.2...v1.44.0
 [1.43.2]: https://github.com/thadeu/ndb/compare/v1.43.1...v1.43.2
 [1.43.1]: https://github.com/thadeu/ndb/compare/v1.43.0...v1.43.1
