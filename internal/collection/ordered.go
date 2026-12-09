@@ -5,6 +5,7 @@ import (
 	"context"
 	"math/bits"
 	"slices"
+	"strings"
 
 	"github.com/thadeu/ndb/internal/index"
 	"github.com/thadeu/ndb/internal/jsondoc"
@@ -100,10 +101,18 @@ func (c *Collection) orderFor(q *query.Query) *orderPlan {
 }
 
 // compoundOrder is the ordered read of the compound index that binds the
-// most fields before the sort field, with one value each.
+// most fields before the sort field, with one value each. When two indexes
+// bind as many fields ("city,n" and "tenant,n" for city = x, tenant = y,
+// sort n), it is the one whose bound values have the fewest rows: the other
+// conditions keep more of its rows, so the page reads fewer documents.
 func (c *Collection) compoundOrder(conds []query.Cond, s query.SortKey) *orderPlan {
+	type choice struct {
+		plan *orderPlan
+		sec  *secondary
+	}
+
 	var (
-		best   *orderPlan
+		best   []choice
 		points int
 	)
 
@@ -115,12 +124,12 @@ func (c *Collection) compoundOrder(conds []query.Cond, s query.SortKey) *orderPl
 		fields := index.Fields(name)
 		b := bind(sec, conds)
 
-		if b.points == 0 || b.points >= len(fields) || fields[b.points] != s.Path || len(b.prefixes) != 1 {
+		if b.points == 0 || b.points >= len(fields) || fields[b.points] != s.Path || len(b.prefixes) != 1 || b.points < points {
 			continue
 		}
 
-		if b.points < points || b.points == points && best != nil && name > best.field {
-			continue
+		if b.points > points {
+			best, points = nil, b.points
 		}
 
 		prefix := b.prefixes[0]
@@ -134,10 +143,32 @@ func (c *Collection) compoundOrder(conds []query.Cond, s query.SortKey) *orderPl
 			span = index.Intersect(span, index.TupleCmp(prefix, cd.Op, cd.Vals[0]))
 		}
 
-		best, points = &orderPlan{field: name, desc: s.Desc, prefix: prefix, span: span, wide: index.PrefixRange(prefix), overflow: true, whole: len(fields) == b.points+1}, b.points
+		plan := &orderPlan{field: name, desc: s.Desc, prefix: prefix, span: span, wide: index.PrefixRange(prefix), overflow: true, whole: len(fields) == b.points+1}
+
+		best = append(best, choice{plan, sec})
 	}
 
-	return best
+	if len(best) == 0 {
+		return nil
+	}
+
+	slices.SortFunc(best, func(a, b choice) int { return strings.Compare(a.plan.field, b.plan.field) })
+
+	if len(best) == 1 {
+		return best[0].plan
+	}
+
+	pick, fewest := best[0], -1
+
+	for _, each := range best {
+		rows := c.byRanges(each.sec, []index.Range{each.plan.wide}, false).rows()
+
+		if fewest < 0 || rows < fewest {
+			pick, fewest = each, rows
+		}
+	}
+
+	return pick.plan
 }
 
 // oneSide is the part of an index of one field that a read in the sort
@@ -334,7 +365,8 @@ func (c *Collection) orderedSegment(ctx context.Context, q *query.Query, s segSn
 
 // orderBound is the key of the last row of the page of q over all the
 // segments, from the key files alone: the key that need live rows come
-// before, need being skip + limit + 1. Each segment gives its first need
+// before (skip + limit + 1 at first, more when a read was short: see
+// execute). Each segment gives its first need
 // keys in the sort direction; the need-th of them all, in order, is the
 // bound. No row past it is in the page when every row before it matches,
 // and execute checks that. nil is no bound: no ordered read, a key file
@@ -342,7 +374,7 @@ func (c *Collection) orderedSegment(ctx context.Context, q *query.Query, s segSn
 // rows with no key are read apart), a segment with no key file yet, with
 // overflow rows or with a document of many keys (an array), or fewer than
 // need keys.
-func (c *Collection) orderBound(q *query.Query, segs []segSnap, o *orderPlan, cur query.Pos, hasCur bool) []byte {
+func (c *Collection) orderBound(q *query.Query, segs []segSnap, o *orderPlan, cur query.Pos, hasCur bool, need int) []byte {
 	// The rows that the key order leaves out (no key, overflow) are read
 	// whole and may fill the page with rows that sort after the bound: with
 	// them there is no bound.
@@ -350,7 +382,6 @@ func (c *Collection) orderBound(q *query.Query, segs []segSnap, o *orderPlan, cu
 		return nil
 	}
 
-	need := q.Skip + q.Limit + 1
 	span := o.from(cur, hasCur, false)
 
 	var all [][]byte
@@ -407,6 +438,13 @@ func (c *Collection) orderBound(q *query.Query, segs []segSnap, o *orderPlan, cu
 	}
 
 	return all[need-1]
+}
+
+// widerBound is how many rows the bound of the next read covers, after a
+// read up to the key of row want kept only kept rows of the need of the
+// page: the share that passed, a quarter more, and at least twice as many.
+func widerBound(want, need, kept int) int {
+	return max(2*want, want*need/max(kept, 1)*5/4+16)
 }
 
 // hasOverflow tells whether the key file of a compound index has overflow

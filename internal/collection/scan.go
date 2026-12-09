@@ -41,6 +41,18 @@ type source struct {
 // memtable and the live rows of its segments. A sorted page of so few rows
 // reads them and sorts them; a read in the order of the sort index would
 // walk its whole key file to find them.
+// rows is how many rows the source gives: the candidates of the memtable
+// and the live rows of its segments.
+func (s source) rows() int {
+	n := len(s.cands)
+
+	for i := range s.segs {
+		n += s.segs[i].live.count()
+	}
+
+	return n
+}
+
 func (s source) atMost(n int) bool {
 	rows := len(s.cands)
 
@@ -156,25 +168,37 @@ func (c *Collection) execute(ctx context.Context, q *query.Query, src source, cu
 	// An ordered read first asks the key files for the key of the last row
 	// of the page over every segment, and reads each segment up to it. When
 	// the segments then hold fewer rows than the page (a condition that the
-	// index does not bind fails some), it reads again with no bound.
-	bound := c.orderBound(q, segs, src.order, cur, hasCur)
+	// index does not bind fails some), it reads again up to the key of a
+	// later row, as many rows further as the share that failed tells; past
+	// the budget of an ordered read, it reads with no bound.
+	need := q.Skip + q.Limit + 1
+	want := need
+	bound := c.orderBound(q, segs, src.order, cur, hasCur, want)
 
 	parts, err := run(bound)
 	if err != nil {
 		return nil, err
 	}
 
-	if bound != nil {
+	for bound != nil {
 		kept := 0
 
 		for _, p := range parts[1:] {
 			kept += len(p.rows)
 		}
 
-		if kept < q.Skip+q.Limit+1 {
-			if parts, err = run(nil); err != nil {
-				return nil, err
-			}
+		if kept >= need {
+			break
+		}
+
+		if want = widerBound(want, need, kept); want > orderBudget(need) {
+			bound = nil
+		} else {
+			bound = c.orderBound(q, segs, src.order, cur, hasCur, want)
+		}
+
+		if parts, err = run(bound); err != nil {
+			return nil, err
 		}
 	}
 
