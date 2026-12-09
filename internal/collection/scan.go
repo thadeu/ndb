@@ -37,6 +37,24 @@ type source struct {
 	order *orderPlan
 }
 
+// atMost tells if the source gives n rows or fewer: the candidates of the
+// memtable and the live rows of its segments. A sorted page of so few rows
+// reads them and sorts them; a read in the order of the sort index would
+// walk its whole key file to find them.
+func (s source) atMost(n int) bool {
+	rows := len(s.cands)
+
+	for i := range s.segs {
+		if rows > n {
+			return false
+		}
+
+		rows += s.segs[i].live.count()
+	}
+
+	return rows <= n
+}
+
 func (s source) release() {
 	releaseAll(s.held)
 }

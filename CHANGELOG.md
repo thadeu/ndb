@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+
+- **A sorted page of a few indexed rows does not walk the index of the sort field.** A search whose filter an index answers with a few rows, sorted by another indexed field (`customer_doc = x`, `sort issued_at -1`), read in the order of the sort index: it walked the whole key file of each segment to find its rows, 100 ms and more on 2 million documents for 54 rows. Such a page now reads the rows that the index of the filter gives and sorts them.
+
 ## [1.43.0] - 2026-12-08
 
 ## [1.42.0] - 2026-12-08

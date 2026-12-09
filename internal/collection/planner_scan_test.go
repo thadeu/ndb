@@ -439,7 +439,7 @@ func walkPages(t *testing.T, c *collection.Collection, body string) []string {
 
 	next := ""
 
-	for range 200 {
+	for range 400 {
 		b := body
 
 		if next != "" {

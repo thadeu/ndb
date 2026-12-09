@@ -871,7 +871,7 @@ func (c *Collection) source(q *query.Query) source {
 		}
 	}
 
-	if o := c.orderFor(q); o != nil {
+	if o := c.orderFor(q); o != nil && !(ok && src.atMost(orderBudget(q.Skip+q.Limit+1))) {
 		src.order = o
 
 		for i := range src.segs {

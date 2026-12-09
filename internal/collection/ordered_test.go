@@ -106,9 +106,9 @@ func orderedAgainstScan(t *testing.T, seed uint64) {
 	id := 0
 
 	for batch := range 6 {
-		docs := make([]string, 0, 150)
+		docs := make([]string, 0, 280)
 
-		for range 150 {
+		for range 280 {
 			docs = append(docs, orderedDoc(r, id))
 			id++
 		}
@@ -160,7 +160,9 @@ func orderedAgainstScan(t *testing.T, seed uint64) {
 		}
 	}
 
-	if ordered < len(orderedQueries)-2 {
+	// A page whose filter an index answers with a few rows is not read in
+	// key order (source.atMost): it reads those rows and sorts them.
+	if ordered < len(orderedQueries)-5 {
 		t.Fatalf("%d of %d queries read in key order", ordered, len(orderedQueries))
 	}
 }
