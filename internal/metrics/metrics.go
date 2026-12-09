@@ -82,12 +82,21 @@ type Writer struct {
 
 	// Fsync is the time of one WAL fsync.
 	Fsync Histogram
+
+	// Wait is the time a write waited for room in the memtable, before its
+	// commit. A write that found room at once is not counted.
+	Wait Histogram
 }
 
 // Committed is called after a batch is durable and acked.
 func (w *Writer) Committed(records int, d time.Duration) {
 	w.Records.Add(int64(records))
 	w.Commit.Observe(d)
+}
+
+// Waited is called after a write waited for room in the memtable.
+func (w *Writer) Waited(d time.Duration) {
+	w.Wait.Observe(d)
 }
 
 // Fsynced is called after every WAL fsync.

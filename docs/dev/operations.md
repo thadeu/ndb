@@ -39,11 +39,12 @@ curl --unix-socket /run/ndb/ndb.sock http://ndb/_health
 | `ndb_cpus` | gauge | the CPUs the daemon may use (`GOMAXPROCS`: the CPU count, or the CPU limit of the container) |
 | `ndb_index_build_progress{collection,field}` | gauge | 0 to 1 |
 | `ndb_wal_records_total`, `ndb_commit_seconds`, `ndb_fsync_seconds` | counter, histograms | engine-mode write path |
+| `ndb_write_wait_seconds{collection}` | histogram | the time a write waited for room in the memtable, before its commit (not part of `ndb_commit_seconds`). A write that found room at once is not counted |
 | `ndb_blob_store_blobs`, `ndb_blob_store_bytes` | gauge | blob store size |
 
 The process series are the same in a container, a VM, Kubernetes or systemd: they come from the daemon, not from the orchestrator. Each value is read when `/_metrics` is asked, so a request pays nothing for them.
 
-Alert on: `ndb_ready == 0`, a growing `ndb_tailer_lag_bytes`, an increase of `ndb_quarantined_total`, and `ndb_fsync_seconds` high percentiles.
+Alert on: `ndb_ready == 0`, a growing `ndb_tailer_lag_bytes`, an increase of `ndb_quarantined_total`, `ndb_fsync_seconds` high percentiles, and `ndb_write_wait_seconds` over 1 s (the writes come faster than the seals: give the server more CPU or a faster disk, or write slower).
 
 ### Logs
 

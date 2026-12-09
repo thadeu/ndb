@@ -110,6 +110,7 @@ func TestMetricsPage(t *testing.T) {
 		`ndb_wal_records_total{collection="m"} 1`,
 		`ndb_commit_seconds_count{collection="m"} 1`,
 		`ndb_fsync_seconds_count{collection="m"} 1`,
+		`ndb_write_wait_seconds_count{collection="m"} 0`,
 		`ndb_query_seconds_count{type="find"} 1`,
 		`ndb_query_seconds_count{type="aggregate"} 1`,
 		`ndb_memtable_bytes{collection="m"} `,

@@ -6,6 +6,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- **`ndb_write_wait_seconds` in `GET /_metrics`, and a log line for a long wait.** The time a write waits for room in the memtable was in no metric (`ndb_commit_seconds` starts after it), so a slow bulk request could not be told from a slow network. The new histogram, one per collection, counts each write that waited, and a wait of 1 s or more is a `WARN` line: `a write waited for room in the memtable`.
+
+### Fixed
+
+- **The writes that wait for a full memtable pass in the order they came, and slow down before they stop.** When a bulk load wrote faster than the seals, the memtable grew to twice its seal size and every write stopped until a seal ended; the stopped writes then tried again every 2 ms with no order, so one of them could lose its turn many times (one bulk request of a load of 5 million documents took 129 s, the others 1 s). The writes over the seal size now pass one at a time in the order they came, and each one is slowed by the time the last seals needed for its bytes, more as the memtable fills. The stop at twice the seal size stays as the last limit.
+
 ## [1.44.0] - 2026-12-09
 
 ### Added

@@ -108,6 +108,15 @@ type sealer struct {
 	// pressed is the last time the writes pressed the seal (unix nano): a
 	// seal for size, or a write held by waitRoom. See compactDeferred.
 	pressed atomic.Int64
+
+	// line has one place: the writes that wait for room (waitRoom) take it
+	// one at a time, in the order they came. held counts them, rate is the
+	// speed of the last seals for size (bytes a second, 0 before the first)
+	// and roomHook is for tests.
+	line     chan struct{}
+	held     atomic.Int64
+	rate     atomic.Int64
+	roomHook func(context.Context)
 }
 
 // checkpoint is the value of meta.bolt: the WAL end covered by the
@@ -159,6 +168,7 @@ func (c *Collection) openSegments(cfg Config) (recovery.Position, error) {
 		tick:  cfg.SealTick,
 		last:  time.Now(),
 		stop:  make(chan struct{}),
+		line:  make(chan struct{}, 1),
 
 		compactMin: cfg.CompactMin,
 		onCompact:  cfg.OnCompact,
@@ -508,6 +518,8 @@ func (c *Collection) Seal() error {
 
 	defer s.sealing.Unlock()
 
+	began := time.Now()
+
 	snap, err := c.capture()
 	if err != nil {
 		return err
@@ -516,6 +528,8 @@ func (c *Collection) Seal() error {
 	if len(snap.items) == 0 {
 		return nil
 	}
+
+	defer c.measureSeal(snap, began)
 
 	defer s.compactJob.poke(time.Now().Add(s.tick))
 
@@ -957,39 +971,157 @@ func (c *Collection) compactDeferred(now time.Time) bool {
 }
 
 // writeHold is how many times its seal size a memtable may grow before
-// writes wait for a seal (waitRoom).
+// writes stop and wait for a seal (waitRoom).
 const writeHold = 2
 
-// waitRoom holds a write while the memtable is over writeHold times its seal
-// size, and wakes the sealer: when writes come faster than seals, they slow
-// down instead of growing the memory.
-func (c *Collection) waitRoom(ctx context.Context) error {
+// maxBrake is the longest time one write is slowed under the hold, and
+// slowWait is the wait for room that gets a line in the log.
+const (
+	maxBrake = time.Second
+	slowWait = time.Second
+)
+
+// waitRoom makes a write of n bytes wait while the memtable has no room,
+// so writes that come faster than the seals slow down and do not grow the
+// memory. Under its seal size the memtable takes the write at once. Over
+// it, the writes pass one at a time in the order they came: each one is
+// slowed by the time the seals need for its bytes (brakeFor), and at
+// writeHold times the seal size it stops until a seal ends. n is 0 for a
+// write of unknown size: it is not slowed, only stopped.
+func (c *Collection) waitRoom(ctx context.Context, n int64) error {
 	s := c.seal
 
 	if s == nil {
 		return nil
 	}
 
-	limit := writeHold * min(s.bytes, c.shared.budget())
+	size := min(s.bytes, c.shared.budget())
+
+	if c.memSize() < size {
+		return nil
+	}
+
+	began := time.Now()
+
+	s.held.Add(1)
+
+	defer func() {
+		s.held.Add(-1)
+		c.waited(time.Since(began))
+	}()
+
+	select {
+	case s.line <- struct{}{}:
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+
+	defer func() { <-s.line }()
+
+	if err := c.takeRoom(ctx, n, size); err != nil {
+		return err
+	}
+
+	if s.roomHook != nil {
+		s.roomHook(ctx)
+	}
+
+	return nil
+}
+
+// takeRoom is the wait of the write at the head of the line.
+func (c *Collection) takeRoom(ctx context.Context, n, size int64) error {
+	s := c.seal
 
 	for {
-		c.mu.RLock()
-		mem := c.memBytes
-		c.mu.RUnlock()
+		mem := c.memSize()
 
-		if mem < limit || s.stopping() {
+		if mem < size || s.stopping() {
 			return nil
 		}
 
-		s.pressed.Store(time.Now().UnixNano())
-		s.sealJob.poke(time.Now())
+		now := time.Now()
+		pause := 2 * time.Millisecond
+		held := mem >= writeHold*size
 
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(2 * time.Millisecond):
+		if !held {
+			pause = brakeFor(n, mem, size, s.rate.Load())
+		}
+
+		s.pressed.Store(now.UnixNano())
+		s.sealJob.poke(now)
+
+		if pause > 0 {
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(pause):
+			}
+		}
+
+		if !held {
+			return nil
 		}
 	}
+}
+
+// brakeFor is how long a write of n bytes waits when the memtable holds mem
+// bytes, between its seal size and the hold: the time the seals need for n
+// bytes at rate bytes a second, times how far the memtable is on the way to
+// the hold. At the hold the writes come in at the speed of the seals.
+func brakeFor(n, mem, size, rate int64) time.Duration {
+	if n <= 0 || rate <= 0 || size <= 0 || mem <= size {
+		return 0
+	}
+
+	over := min(mem-size, size)
+	secs := float64(n) / float64(rate) * float64(over) / float64(size)
+
+	return min(time.Duration(secs*float64(time.Second)), maxBrake)
+}
+
+// memSize is the size of the documents in the memtable.
+func (c *Collection) memSize() int64 {
+	c.mu.RLock()
+
+	defer c.mu.RUnlock()
+
+	return c.memBytes
+}
+
+// waited gives the wait of a write for room to the observer, and to the
+// log when it was long.
+func (c *Collection) waited(d time.Duration) {
+	if o, ok := c.observer.(interface{ Waited(time.Duration) }); ok {
+		o.Waited(d)
+	}
+
+	if d >= slowWait {
+		slog.Warn("a write waited for room in the memtable", "collection", c.def.Name, "ms", d.Milliseconds(), "memtable_bytes", c.memSize(), "held_writes", c.seal.held.Load())
+	}
+}
+
+// measureSeal keeps the speed of a seal for size, for brakeFor. A small
+// seal (by age, or of a sleeping collection) tells nothing of the speed
+// under load, so it is not kept.
+func (c *Collection) measureSeal(snap sealSnap, began time.Time) {
+	s := c.seal
+
+	var bytes int64
+
+	for _, it := range snap.items {
+		if it.e != nil {
+			bytes += int64(len(it.e.doc))
+		}
+	}
+
+	took := time.Since(began)
+
+	if took <= 0 || bytes < min(s.bytes, c.shared.budget())/2 {
+		return
+	}
+
+	s.rate.Store(int64(float64(bytes) / took.Seconds()))
 }
 
 // idleChecks is how many seal ticks apart a collection at rest checks the

@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 )
 
 // SetPatternWorkers sets how many collections a pattern read runs at once,
@@ -63,6 +64,46 @@ func HoldSegments(c *Collection) func() {
 
 	return func() { releaseAll(held) }
 }
+
+// HoldSeal stops the seals until the release is called (once or more).
+func HoldSeal(c *Collection) func() {
+	var once sync.Once
+
+	c.seal.sealing.Lock()
+
+	return func() { once.Do(c.seal.sealing.Unlock) }
+}
+
+// MemBytes is the size of the documents in the memtable.
+func MemBytes(c *Collection) int64 {
+	return c.memSize()
+}
+
+// WaitRoom is the wait of a write of n bytes for room in the memtable.
+func WaitRoom(c *Collection, ctx context.Context, n int64) error {
+	return c.waitRoom(ctx, n)
+}
+
+// HeldWrites is how many writes wait for room now.
+func HeldWrites(c *Collection) int64 {
+	return c.seal.held.Load()
+}
+
+// SetRoomHook calls fn when a write that waited gets its room, before the
+// next one in the line.
+func SetRoomHook(c *Collection, fn func(context.Context)) {
+	c.seal.roomHook = fn
+}
+
+// SetSealRate sets the measured speed of the seals, in bytes a second.
+func SetSealRate(c *Collection, rate int64) {
+	c.seal.rate.Store(rate)
+}
+
+// BrakeFor and MaxBrake are the brake of a write (seal.go).
+var BrakeFor = brakeFor
+
+const MaxBrake = maxBrake
 
 // SetCompactHook calls fn after each step of a compaction.
 func SetCompactHook(c *Collection, fn func(step string)) {

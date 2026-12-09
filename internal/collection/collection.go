@@ -129,6 +129,9 @@ type Collection struct {
 	def catalog.Def
 	w   *writer.Writer
 
+	// observer is Config.Observer: waitRoom gives it the waits for room.
+	observer writer.Observer
+
 	// box seals the encrypted fields; enc is their list and the blind
 	// fields (it changes when the definition does).
 	box *crypt.Box
@@ -250,6 +253,7 @@ type Change struct {
 func Open(cfg Config) (*Collection, error) {
 	c := &Collection{
 		def:         cfg.Def,
+		observer:    cfg.Observer,
 		head:        newState(cfg.Def.Unique),
 		durable:     newState(cfg.Def.Unique),
 		rd:          newReader(),
@@ -468,7 +472,7 @@ func (c *Collection) Insert(ctx context.Context, docs ...[]byte) ([]Result, erro
 }
 
 func (c *Collection) insert(ctx context.Context, req insertReq) ([]Result, error) {
-	if err := c.waitRoom(ctx); err != nil {
+	if err := c.waitRoom(ctx, sizeOf(req.docs)); err != nil {
 		return nil, err
 	}
 

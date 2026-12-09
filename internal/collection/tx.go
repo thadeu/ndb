@@ -75,7 +75,7 @@ func (c *Collection) Tx(ctx context.Context, ops []TxOp, tokens []string) ([]TxR
 		return nil, errf("invalid_request", "a transaction needs ops")
 	}
 
-	if err := c.waitRoom(ctx); err != nil {
+	if err := c.waitRoom(ctx, txSize(ops)); err != nil {
 		return nil, err
 	}
 

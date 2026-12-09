@@ -296,6 +296,14 @@ func writeWriterMetrics(w io.Writer, stats []engine.Stats) {
 		}
 	}
 
+	fmt.Fprint(w, "# TYPE ndb_write_wait_seconds histogram\n")
+
+	for _, st := range stats {
+		if st.Writer != nil {
+			st.Writer.Wait.Write(w, "ndb_write_wait_seconds", fmt.Sprintf("collection=%q", st.Name))
+		}
+	}
+
 	fmt.Fprint(w, "# TYPE ndb_fsync_seconds histogram\n")
 
 	for _, st := range stats {

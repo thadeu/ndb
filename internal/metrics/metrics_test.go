@@ -84,6 +84,7 @@ func TestWriterObserver(t *testing.T) {
 
 	w.Committed(3, time.Millisecond)
 	w.Fsynced(2 * time.Millisecond)
+	w.Waited(3 * time.Second)
 
 	if w.Records.Load() != 3 {
 		t.Fatalf("records = %d", w.Records.Load())
@@ -93,8 +94,9 @@ func TestWriterObserver(t *testing.T) {
 
 	w.Commit.Write(&sb, "c", "")
 	w.Fsync.Write(&sb, "f", "")
+	w.Wait.Write(&sb, "w", "")
 
-	if !strings.Contains(sb.String(), "c_count 1\n") || !strings.Contains(sb.String(), "f_count 1\n") {
+	if !strings.Contains(sb.String(), "c_count 1\n") || !strings.Contains(sb.String(), "f_count 1\n") || !strings.Contains(sb.String(), "w_bucket{le=\"5\"} 1\n") {
 		t.Fatalf("out:\n%s", sb.String())
 	}
 }
