@@ -63,9 +63,12 @@ func TestCopyHasTheDataOfTheOwnerAfterEveryKindOfWrite(t *testing.T) {
 	eventually(t, "the copy is synced", c.Synced)
 	eventually(t, "no lag", func() bool { return c.Status().LagRecords == 0 })
 
-	st := c.Status()
+	// The copy can be down for a moment: a resync of "gone" that starts
+	// before the delete and asks the owner after it gets a 404, and the
+	// next session goes on. The state to check is the one it settles in.
+	eventually(t, "the copy streams", func() bool { return c.Status().State == replication.StateStreaming })
 
-	if st.State != replication.StateStreaming || !strings.Contains(st.Source, ":***@") {
+	if st := c.Status(); !strings.Contains(st.Source, ":***@") {
 		t.Fatalf("status = %+v", st)
 	}
 }
