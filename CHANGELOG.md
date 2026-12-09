@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.44.0] - 2026-12-09
+
 ### Added
 
 - **The CPU, the memory and the connections of the daemon in `GET /_metrics`.** `process_cpu_seconds_total` (a counter, user and system CPU time in seconds), `process_resident_memory_bytes` (Linux only: other systems give no exact current value, so the series is not there), `ndb_cpus` (the CPUs the daemon may use, `GOMAXPROCS`) and `ndb_open_connections` (open client connections, unix socket and TCP). A console or a Prometheus can now show the CPU use (`rate(process_cpu_seconds_total[5m]) / ndb_cpus`) and the memory on any host, with no orchestrator. The values are read when `/_metrics` is asked.
@@ -1016,7 +1018,8 @@ First release.
 - Release tooling: static binaries for Linux and macOS, multi-arch image at `ghcr.io/thadeu/ndb`.
 - Docs in `docs/dev/`, a docs site, and deploy examples (single VM, cross-VM with WireGuard).
 
-[Unreleased]: https://github.com/thadeu/ndb/compare/v1.43.2...HEAD
+[Unreleased]: https://github.com/thadeu/ndb/compare/v1.44.0...HEAD
+[1.44.0]: https://github.com/thadeu/ndb/compare/v1.43.2...v1.44.0
 [1.43.2]: https://github.com/thadeu/ndb/compare/v1.43.1...v1.43.2
 [1.43.1]: https://github.com/thadeu/ndb/compare/v1.43.0...v1.43.1
 [1.43.0]: https://github.com/thadeu/ndb/compare/v1.42.0...v1.43.0
