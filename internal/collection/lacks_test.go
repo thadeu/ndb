@@ -9,7 +9,7 @@ import (
 	"github.com/thadeu/ndb/internal/catalog"
 )
 
-// A filter on a field that no document has (a typo: "customer. email")
+// A filter on a field that no document has (a typo: "custmer.email")
 // read and decoded every document of every segment to find that none
 // matches: 2 million documents for an empty answer. A segment now tells
 // that none of its documents has the field, and a condition that needs the
@@ -58,7 +58,7 @@ func TestAFilterOnAFieldThatNoDocumentHasReadsNoDocument(t *testing.T) {
 
 	// No document has the field: nothing is read.
 	for _, body := range []string{
-		`{"query":{"customer. email":{"$regex":"vieira"}},"limit":100,"count":true}`,
+		`{"query":{"custmer.email":{"$regex":"vieira"}},"limit":100,"count":true}`,
 		`{"query":{"nope":"x"},"limit":100,"count":true}`,
 		`{"query":{"status":"s1","customer.phone":{"$gt":"1"}},"sort":{"n":-1},"limit":10,"count":true}`,
 	} {
@@ -100,7 +100,7 @@ func TestAFilterOnAFieldThatNoDocumentHasReadsNoDocument(t *testing.T) {
 	}
 
 	// The same in an aggregate.
-	agg := `{"pipeline":[{"$match":{"customer. email":{"$regex":"vieira"}}},{"$group":{"_id":"$status","n":{"$count":{}}}}],"explain":true}`
+	agg := `{"pipeline":[{"$match":{"custmer.email":{"$regex":"vieira"}}},{"$group":{"_id":"$status","n":{"$count":{}}}}],"explain":true}`
 
 	p, err := c.ParseAggregate([]byte(agg))
 	if err != nil {

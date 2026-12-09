@@ -180,8 +180,10 @@ func (q *Query) parseScalars(top map[string]json.RawMessage) error {
 			return invalid("fields must be an array of strings")
 		}
 
-		for _, f := range q.Fields {
-			if err := checkPath(f); err != nil {
+		for i, f := range q.Fields {
+			q.Fields[i] = cleanPath(f)
+
+			if err := checkPath(q.Fields[i]); err != nil {
 				return err
 			}
 		}
@@ -222,6 +224,8 @@ func (q *Query) parsePer(raw json.RawMessage) error {
 	if json.Unmarshal(raw, &p) != nil || p.Field == "" || p.Limit < 1 {
 		return invalid(`per must be {"field": "<path>", "limit": <n ≥ 1>}`)
 	}
+
+	p.Field = cleanPath(p.Field)
 
 	if err := checkPath(p.Field); err != nil {
 		return err
@@ -285,7 +289,7 @@ func (q *Query) parseSort(raw json.RawMessage) error {
 			return invalid("sort: %v", err)
 		}
 
-		path := tok.(string)
+		path := cleanPath(tok.(string))
 
 		if err := checkPath(path); err != nil {
 			return err
@@ -301,6 +305,23 @@ func (q *Query) parseSort(raw json.RawMessage) error {
 	}
 
 	return nil
+}
+
+// cleanPath takes away the spaces around each part of a field path:
+// "customer. kind" is "customer.kind". Such a space is a typo, and with it
+// no document has the field. A space inside a name stays.
+func cleanPath(p string) string {
+	if !strings.ContainsAny(p, " \t\n\r") {
+		return p
+	}
+
+	parts := strings.Split(p, ".")
+
+	for i, part := range parts {
+		parts[i] = strings.TrimSpace(part)
+	}
+
+	return strings.Join(parts, ".")
 }
 
 func checkPath(p string) error {
@@ -411,6 +432,8 @@ func (q *Query) compileField(path string, v any) (Node, error) {
 			return q.compileList(path, v)
 		}
 	}
+
+	path = cleanPath(path)
 
 	if err := checkPath(path); err != nil {
 		return nil, err

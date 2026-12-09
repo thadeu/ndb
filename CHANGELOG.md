@@ -8,6 +8,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A space around a part of a field path is taken away.** `"customer. kind"` in a filter named a field `" kind"` that no document has, so the search read every document and answered nothing. The parser now takes the spaces around each part of a path away, in `query`, `sort`, `fields` and `per`. A space inside a name stays. A field whose name starts or ends with a space can no more be named in a search.
+
 - **A filter on a field that no document has reads nothing.** A search on a field that is in no document (a typo such as `"customer. email"`, with a space) read and decoded every document to find that none matches: 2 million documents and seconds for an empty answer. A segment now records the fields of its documents, and a condition that needs a value in the field (`$eq` with a value, `$in`, `$gt`, `$regex`) skips each segment where no document has it. A segment written before this release has no record and is read as before: `POST /{coll}/_compact` writes it.
 
 ## [1.43.2] - 2026-12-09

@@ -18,7 +18,7 @@ func TestRequired(t *testing.T) {
 	}{
 		{`{"a":"x"}`, []string{"a"}},
 		{`{"a":{"$regex":"x"}}`, []string{"a"}},
-		{`{"customer. email":{"$regex":"vieira"}}`, []string{"customer. email"}},
+		{`{"custmer.email":{"$regex":"vieira"}}`, []string{"custmer.email"}},
 		{`{"a":{"$gt":1},"b.c":{"$in":["x","y"]}}`, []string{"a", "b.c"}},
 		{`{"$and":[{"a":1},{"b":{"$regex":"^x"}}]}`, []string{"a", "b"}},
 		{`{"a":{"$gte":1,"$ne":5}}`, []string{"a"}},

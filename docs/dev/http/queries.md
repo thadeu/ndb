@@ -23,6 +23,8 @@ Finds documents. No `query` matches every document.
 | `explain` | bool | `false` | add `X-Ndb-Explain`, the plan counters |
 | `lookup` | object | none | documents of other collections for each row, see [Lookup](../query.md#lookup) |
 
+A space around a part of a field path is taken away, in `query`, `sort`, `fields` and `per`: `"customer. kind"` is `"customer.kind"`. A space inside a name (`"first name"`) is part of the name.
+
 **Page size.** A body with no `limit` gets a page of 100 rows and, when more match, `X-Ndb-Next`. A `limit` out of 1 to `max_limit`, or a `skip` + `limit` over it, is `invalid_query`: page further with `after`, whose cost does not grow with the depth (a deep `skip` with a `sort` keeps `skip` + `limit` rows in memory). On 2 million notes and 1 vCPU, a page of 10 000 notes is about 10 MB and took 50 to 200 ms; a page of 50 000 took 0.4 to 0.9 s and 260 MB more memory. A `per` search is not cut: it gives the first `per.limit` rows of each value. The SDKs read every row of a query with no limit in pages of 1000, as a MongoDB driver reads the batches of a cursor. See [Page size](../query.md#page-size), with examples in each SDK.
 
 An unknown key is `invalid_query`. `?decrypt=1` in the URL gives the plain value of the [encrypted fields](../encryption.md#who-reads-the-plain-value) to a caller with the right; it works on `_search`, `_count`, `_aggregate` and the `doc` of the writes.
