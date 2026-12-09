@@ -694,10 +694,10 @@ func (c *Collection) Query(ctx context.Context, q *query.Query) (Page, error) {
 
 // orderedAndCount splits a sorted page with a count in two reads, when the
 // page with no count is a read in index order: the page, and the count
-// alone (no sort, one row). A count reads every match, so the one read of
-// both would be a scan that keeps the top of all the rows; the two reads
-// fetch the rows of the page and count with no document. ok is false when
-// q is not such a page.
+// alone (no sort, no row kept: CountOnly). A count reads every match, so
+// the one read of both would be a scan that keeps the top of all the rows;
+// the two reads fetch the rows of the page and count with no document. ok
+// is false when q is not such a page.
 func (c *Collection) orderedAndCount(q *query.Query) (page, count *query.Query, ok bool) {
 	if !q.Count || len(q.Sort) == 0 {
 		return nil, nil, false
@@ -715,7 +715,7 @@ func (c *Collection) orderedAndCount(q *query.Query) (page, count *query.Query, 
 	}
 
 	n := *q
-	n.Sort, n.After, n.Skip, n.Limit, n.Explain = nil, "", 0, 1, false
+	n.Sort, n.After, n.Skip, n.Limit, n.Explain, n.CountOnly = nil, "", 0, 1, false, true
 
 	return &p, &n, true
 }

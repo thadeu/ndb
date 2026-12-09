@@ -42,6 +42,11 @@ type Query struct {
 	// the total is then "at least N". 0 counts every match (count: true).
 	CountUpTo int
 
+	// CountOnly is set by the collection, not by a body: the read is the
+	// count of a page that another read gives, so it keeps no row and a
+	// row group whose live rows all match is counted, not read.
+	CountOnly bool
+
 	Snapshot bool
 	Explain  bool
 

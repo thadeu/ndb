@@ -523,7 +523,7 @@ func (c *Collection) scanSegment(ctx context.Context, q *query.Query, s segSnap,
 		// Rows come in insertion order, so once the top-k is full no later
 		// row of this segment enters it: a group whose rows all match only
 		// adds its live rows to the total.
-		beyond := len(q.Sort) == 0 && sc.top.full() && (inOrder || past(s.r, gi, sc.top))
+		beyond := q.CountOnly || len(q.Sort) == 0 && sc.top.full() && (inOrder || past(s.r, gi, sc.top))
 
 		if countable && beyond && allVisible(s.r, gi, bounds) && (whole || timeOnly && timeCovered(q, s.r, gi, conds)) {
 			sc.p.total += liveIn(s.live, g)
