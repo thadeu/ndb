@@ -33,9 +33,15 @@ curl --unix-socket /run/ndb/ndb.sock http://ndb/_health
 | `ndb_work_foreground` | gauge | requests in the foreground: the scans give them the CPU |
 | `ndb_work_shed_total{lane}` | counter | requests that waited `queue_wait` and got `503 overloaded`. If it grows, the server needs more CPU, or the queries need an index |
 | `ndb_column_cache_bytes` | gauge | what the decoded query columns hold (`column_cache`) |
+| `ndb_open_connections` | gauge | open client connections, on the unix socket and TCP (`max_conns` limits the TCP ones) |
+| `process_cpu_seconds_total` | counter | CPU time of the daemon, user and system, in seconds. Its rate is the CPU use: `rate(process_cpu_seconds_total[5m]) / ndb_cpus` is the share of the CPUs. Not given on Windows |
+| `process_resident_memory_bytes` | gauge | resident memory of the daemon (`/proc/self/statm`). **Linux only:** other systems give no exact current value without cgo, so the series is not there |
+| `ndb_cpus` | gauge | the CPUs the daemon may use (`GOMAXPROCS`: the CPU count, or the CPU limit of the container) |
 | `ndb_index_build_progress{collection,field}` | gauge | 0 to 1 |
 | `ndb_wal_records_total`, `ndb_commit_seconds`, `ndb_fsync_seconds` | counter, histograms | engine-mode write path |
 | `ndb_blob_store_blobs`, `ndb_blob_store_bytes` | gauge | blob store size |
+
+The process series are the same in a container, a VM, Kubernetes or systemd: they come from the daemon, not from the orchestrator. Each value is read when `/_metrics` is asked, so a request pays nothing for them.
 
 Alert on: `ndb_ready == 0`, a growing `ndb_tailer_lag_bytes`, an increase of `ndb_quarantined_total`, and `ndb_fsync_seconds` high percentiles.
 

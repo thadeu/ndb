@@ -37,7 +37,7 @@ await db.health() // throws NotReadyError while recovering
 
 ## `GET /_metrics`
 
-Prometheus text: requests, errors, latency of `_search` and `_aggregate`, rows, writes, WAL and segment counters, blob store size, and on a copy the lag and state of [replication](../replication.md) (`ndb_replication_lag_seconds`, `ndb_replication_lag_records`, `ndb_replication_state`, `ndb_replication_rtt_seconds`, `ndb_replication_records_total`, `ndb_replication_bytes_total`). It is open to scrapers like any route (token on TCP).
+Prometheus text: requests, errors, latency of `_search` and `_aggregate`, rows, writes, WAL and segment counters, blob store size, the process (`process_cpu_seconds_total`, `process_resident_memory_bytes` on Linux, `ndb_cpus`, `ndb_open_connections`; see [Operations](../operations.md#metrics)), and on a copy the lag and state of [replication](../replication.md) (`ndb_replication_lag_seconds`, `ndb_replication_lag_records`, `ndb_replication_state`, `ndb_replication_rtt_seconds`, `ndb_replication_records_total`, `ndb_replication_bytes_total`). It is open to scrapers like any route (token on TCP).
 
 ```bash
 curl --unix-socket /run/ndb/ndb.sock http://ndb/_metrics

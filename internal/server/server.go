@@ -62,6 +62,9 @@ type Server struct {
 	fails   *failLimiter
 	watches atomic.Int64
 
+	// conns is the count of open client connections, on every listener.
+	conns atomic.Int64
+
 	// lanes limit the queries and the writes that run at once (work.go).
 	lanes atomic.Pointer[lanes]
 
@@ -81,6 +84,7 @@ func New() *Server {
 		Handler:           s.handler,
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       60 * time.Second,
+		ConnState:         s.trackConn,
 	}
 
 	s.http.RegisterOnShutdown(stop)
@@ -115,6 +119,17 @@ func (s *Server) Attach(db *engine.DB) {
 
 func (s *Server) Handler() http.Handler {
 	return s.handler
+}
+
+// trackConn counts the open client connections for ndb_open_connections.
+// A request on an open connection is a state change that adds nothing.
+func (s *Server) trackConn(_ net.Conn, state http.ConnState) {
+	switch state {
+	case http.StateNew:
+		s.conns.Add(1)
+	case http.StateClosed, http.StateHijacked:
+		s.conns.Add(-1)
+	}
 }
 
 // Serve answers on l until Shutdown. It returns nil after a Shutdown.
