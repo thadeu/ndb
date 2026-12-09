@@ -286,6 +286,7 @@ func (c *Collection) aggCands(ctx context.Context, p *agg.Pipeline, src source, 
 func (c *Collection) aggSegment(ctx context.Context, p *agg.Pipeline, s segSnap, budget *agg.Budget) (aggPart, error) {
 	q := p.Query
 	conds := q.Indexable()
+	lacking := lacksOne(s.r, q.Required())
 	q = visibleQuery(q, s, c.hideBounds(c.clock()))
 	sc := newSegScan(q, s.r, query.Pos{}, false)
 
@@ -310,7 +311,7 @@ func (c *Collection) aggSegment(ctx context.Context, p *agg.Pipeline, s segSnap,
 			return aggPart{}, err
 		}
 
-		if liveIn(s.live, g) == 0 || pruned(s.r, gi, conds) || timePruned(q, s.r, gi, conds) {
+		if lacking || liveIn(s.live, g) == 0 || pruned(s.r, gi, conds) || timePruned(q, s.r, gi, conds) {
 			part.ex.RowGroupsSkipped++
 
 			continue

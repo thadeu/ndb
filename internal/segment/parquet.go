@@ -37,6 +37,14 @@ const columnsKey = "ndb.columns"
 // insertion order.
 const orderKey = "ndb.order"
 
+// looseKey is the file metadata key that holds, as a JSON list, the paths
+// that documents of the segment have and that are not columns: a value too
+// large, a path that repeats in a document, or a path that the known schema
+// of an encode does not have. With the key, a path that is no column, is
+// not in the list and is not under one of them is in no document of the
+// segment (see Lacks). A segment written before the key says nothing.
+const looseKey = "ndb.loose"
+
 // metaColumns are written for every segment, before the document columns.
 var metaColumns = []Column{
 	{Name: "_id", Type: "string"},
@@ -222,6 +230,7 @@ func encodeTo(w io.Writer, rows Rows, indexed []string, known *Schema) (Info, er
 	)
 
 	batch := make([]parquet.Row, 0, rowGroupRows)
+	loose := looseOf(columns)
 
 	var (
 		lastSeq  uint64
@@ -255,6 +264,8 @@ func encodeTo(w io.Writer, rows Rows, indexed []string, known *Schema) (Info, er
 
 		row, fits := enc.row(r, cells)
 
+		loose.add(cells, bad)
+
 		if known != nil {
 			if !fits || known.drifts(cells, bad) {
 				return ErrSchemaDrift
@@ -282,6 +293,8 @@ func encodeTo(w io.Writer, rows Rows, indexed []string, known *Schema) (Info, er
 	if reorders {
 		pw.SetKeyValueMetadata(orderKey, "cluster")
 	}
+
+	pw.SetKeyValueMetadata(looseKey, loose.text())
 
 	return info, pw.Close()
 }
@@ -499,6 +512,11 @@ type parquetReader struct {
 	// clustered is set when the rows are not in insertion order.
 	clustered bool
 
+	// loose are the paths of looseKey; looseKnown is set when the file has
+	// the key (see Lacks).
+	loose      map[string]bool
+	looseKnown bool
+
 	cols    readCols
 	starts  []int
 	n       int
@@ -540,6 +558,10 @@ func decode(ra io.ReaderAt, size int64) (*parquetReader, error) {
 
 	order, _ := f.Lookup(orderKey)
 	r := &parquetReader{file: f, ra: ra, size: size, cols: cols, columns: readColumns(f), clustered: order == "cluster"}
+
+	if text, ok := f.Lookup(looseKey); ok {
+		r.loose, r.looseKnown = readLoose(text)
+	}
 
 	for _, rg := range f.RowGroups() {
 		r.starts = append(r.starts, r.n)

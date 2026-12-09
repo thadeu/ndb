@@ -68,6 +68,10 @@ type Reader interface {
 
 	Groups() []Group
 	ColumnOf(path string) (Column, bool)
+
+	// Lacks tells that no document of the segment has a value at path;
+	// false says nothing.
+	Lacks(path string) bool
 	Zone(group int, path string) (Zone, bool)
 	Bloom(group int, path string, v Scalar) (may, known bool)
 	ReadGroup(group int, paths []string) (GroupRows, error)

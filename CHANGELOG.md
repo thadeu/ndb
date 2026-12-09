@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+
+- **A filter on a field that no document has reads nothing.** A search on a field that is in no document (a typo such as `"customer. email"`, with a space) read and decoded every document to find that none matches: 2 million documents and seconds for an empty answer. A segment now records the fields of its documents, and a condition that needs a value in the field (`$eq` with a value, `$in`, `$gt`, `$regex`) skips each segment where no document has it. A segment written before this release has no record and is read as before: `POST /{coll}/_compact` writes it.
+
 ## [1.43.2] - 2026-12-09
 
 ### Fixed

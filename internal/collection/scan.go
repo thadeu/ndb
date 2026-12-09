@@ -481,6 +481,7 @@ type segScan struct {
 func (c *Collection) scanSegment(ctx context.Context, q *query.Query, s segSnap, cur query.Pos, hasCur bool) (part, error) {
 	bounds := c.hideBounds(c.clock())
 	conds := q.Indexable()
+	lacking := lacksOne(s.r, q.Required())
 	q = visibleQuery(q, s, bounds)
 	sc := newSegScan(q, s.r, cur, hasCur)
 	inOrder := s.r.InsertionOrder()
@@ -513,7 +514,7 @@ func (c *Collection) scanSegment(ctx context.Context, q *query.Query, s segSnap,
 		published = sc.p.total
 		counted := !q.Count || shared.over()
 
-		if liveIn(s.live, g) == 0 || pruned(s.r, gi, conds) || timePruned(q, s.r, gi, conds) {
+		if lacking || liveIn(s.live, g) == 0 || pruned(s.r, gi, conds) || timePruned(q, s.r, gi, conds) {
 			sc.p.ex.RowGroupsSkipped++
 
 			continue
@@ -904,6 +905,19 @@ func wallClock(s string) (time.Time, bool) {
 	}
 
 	return time.Time{}, false
+}
+
+// lacksOne tells that no document of the segment can match: a field that
+// the query needs (query.Required) is in none of them. A typo in a field
+// name then reads nothing, where it read and decoded every document.
+func lacksOne(r segment.Reader, required []string) bool {
+	for _, path := range required {
+		if r.Lacks(path) {
+			return true
+		}
+	}
+
+	return false
 }
 
 // pruned tells whether a row group cannot hold a row that matches the
