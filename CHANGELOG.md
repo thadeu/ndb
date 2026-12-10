@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.44.3] - 2026-12-10
+
 ### Added
 
 - **Removed paths in `fields`.** A path with a `-` before it removes that path and keeps the rest of the document: `"fields": ["-tenant.agents", "-tenant.agent_groups"]`. A path that the document does not have changes nothing. A mix of kept and removed paths is `invalid_query`, except `_id`. Before, a field name that started with `-` was a path with that name.
@@ -1042,7 +1044,8 @@ First release.
 - Release tooling: static binaries for Linux and macOS, multi-arch image at `ghcr.io/thadeu/ndb`.
 - Docs in `docs/dev/`, a docs site, and deploy examples (single VM, cross-VM with WireGuard).
 
-[Unreleased]: https://github.com/thadeu/ndb/compare/v1.44.2...HEAD
+[Unreleased]: https://github.com/thadeu/ndb/compare/v1.44.3...HEAD
+[1.44.3]: https://github.com/thadeu/ndb/compare/v1.44.2...v1.44.3
 [1.44.2]: https://github.com/thadeu/ndb/compare/v1.44.1...v1.44.2
 [1.44.1]: https://github.com/thadeu/ndb/compare/v1.44.0...v1.44.1
 [1.44.0]: https://github.com/thadeu/ndb/compare/v1.43.2...v1.44.0
