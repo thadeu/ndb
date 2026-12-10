@@ -20,13 +20,14 @@ Creates the collection, or merges the definition into it (`ensure_collection`). 
 | `write` | string | `engine` | `engine` (ndb writes) or `direct` (apps append NDJSON files) |
 | `path` | string | none | the files of a `direct` collection (a glob) |
 | `durability` | string | `strict` | `strict` (sync the WAL before the ack) or `relaxed` |
-| `retention` | duration | none | hide and later drop rows whose `time` is older |
+| `retention` | duration | none | hide and later drop rows whose `time` is older. Also in calendar months: `"6mo"` |
 | `wal_retention` | duration | none | delete sealed WAL files older than this |
-| `ttl` | duration | none | documents expire this long after `time` |
+| `ttl` | duration | none | documents expire this long after `time`. Also in calendar months: `"6mo"`. With `partition_by`, a partition whose period ended more than `ttl` ago is dropped whole |
 | `expires_field` | string | none | the field that holds the expiry time of each document |
 | `max_line_size` | bytes | 1 MiB | the largest request body (`413 request_too_large`) and document: in engine mode, a write that makes a stored document larger (an update) is `413 line_too_large`; the WAL line has room for its record around the document. In direct mode, a longer line goes to quarantine |
 | `blob_threshold` | bytes | none | a string field longer than this goes to the blob store |
 | `partition_by` | string | none | `day`, `week`, `month` or `year`: a [partitioned collection](#partitioned-collections); needs `time` |
+| `keep_partitions` | integer | `0` (all) | keep only the newest N partitions and drop the others. Needs `partition_by`. See [Retention](#partitioned-collections) |
 | `cluster_by` | string | none | 1 to 4 fields, such as `"tenant_id,issued_at"`: a compaction orders the rows by them, so the rows of one tenant sit together. See [Clustered segments](#clustered-segments-cluster_by). Engine mode |
 | `pitr` | string | daemon `pitr` (`1d`) | engine mode: the [PITR](../pitr.md) window, `off` or a duration up to `7d` |
 | `stream` | bool | `false` | make a [stream](streams.md) (engine mode, no `unique`, `partition_by`, `ttl` or `expires_field`); set only at creation |
@@ -382,7 +383,9 @@ You call the logical name, and ndb picks the partitions:
 | `DELETE /{coll}?confirm=`, `_truncate?confirm=` | drop every partition (a drop also removes the definition) |
 | `_watch`, `_ack`, `_compact`, `_quarantine` | `400 not_supported`: call one partition |
 
-- **Retention:** with `retention`, a partition whose period **ended** more than `retention` ago leaves every read at once, and a background sweep (every minute) drops it, which costs a few ms for any size. A month partition with `"retention": "180d"` goes about six months after the month ends.
+- **Retention:** with `retention`, a partition whose period **ended** more than `retention` ago leaves every read at once, and a background sweep (every minute) drops it, which costs a few ms for any size. A month partition with `"retention": "6mo"` goes six calendar months after the month ends (`"180d"` is about the same).
+- **TTL:** `ttl` works the same way on a partitioned collection: each document expires `ttl` after its `time`, and a partition whose period ended more than `ttl` ago (so every document in it expired) leaves the reads and the sweep drops it whole. `{"time":"ts","partition_by":"month","ttl":"6mo"}` drops the May partition six months after May ends.
+- **Keep the newest N:** with `"keep_partitions": 6`, the 6 newest partitions stay and the older ones leave every read at once, then the sweep drops them. "Newest" is by the time of the period, not by the text of the name. A partition with no document counts too. With `ttl`, `retention` and `keep_partitions` together, a partition goes when one of them says so. Both can change with `PUT /{coll}`.
 - **Partitions are collections:** you can read, compact or watch one by its name (`/calls-2026-11/_search`), or a period range with a pattern (`/calls-2026-*`).
 - **Reads by time:** a read on the logical name with a condition on the `time` field opens only the partitions that can hold a match, and a page sorted by the `time` field reads the partitions in that order and stops when the page is full. So `/calls` with `ts >= now-7d` or `sort ts -1, limit 50` costs about one month, not every month. See [Collection patterns](queries.md#collection-patterns).
 - **`unique` is per partition**: two partitions can hold the same value (the `_id` is the exception, see above).

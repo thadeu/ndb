@@ -51,8 +51,8 @@ func (c *Collection) hidden(now time.Time) []map[string]any {
 	var out []map[string]any
 
 	if c.def.TTL != "" && c.def.Time != "" {
-		if d, err := catalog.ParseDuration(c.def.TTL); err == nil {
-			out = append(out, query.ExpiredWhere(c.def.Time, now.Add(-d)))
+		if cutoff, err := catalog.Cutoff(c.def.TTL, now); err == nil {
+			out = append(out, query.ExpiredWhere(c.def.Time, cutoff))
 		}
 	}
 
@@ -61,8 +61,8 @@ func (c *Collection) hidden(now time.Time) []map[string]any {
 	}
 
 	if c.def.Retention != "" && c.def.Time != "" {
-		if d, err := catalog.ParseDuration(c.def.Retention); err == nil {
-			out = append(out, query.ExpiredWhere(c.def.Time, now.Add(-d)))
+		if cutoff, err := catalog.Cutoff(c.def.Retention, now); err == nil {
+			out = append(out, query.ExpiredWhere(c.def.Time, cutoff))
 		}
 	}
 
@@ -127,12 +127,12 @@ func (c *Collection) expireWhere(now time.Time) (map[string]any, error) {
 		return query.ExpiredWhere(c.def.ExpiresField, now), nil
 	}
 
-	d, err := catalog.ParseDuration(c.def.TTL)
+	cutoff, err := catalog.Cutoff(c.def.TTL, now)
 	if err != nil {
 		return nil, err
 	}
 
-	return query.ExpiredWhere(c.def.Time, now.Add(-d)), nil
+	return query.ExpiredWhere(c.def.Time, cutoff), nil
 }
 
 // Sweep deletes the expired documents now, and returns how many. Without ttl

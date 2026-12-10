@@ -199,8 +199,10 @@ func (c *Collection) TTL(id string) (TTLInfo, error) {
 	}
 
 	if c.def.TTL != "" && c.def.Time != "" {
-		if ttl, err := catalog.ParseDuration(c.def.TTL); err == nil {
-			pick(timeAt(m, c.def.Time, ttl))
+		if t, ok := timeAt(m, c.def.Time, 0); ok {
+			if exp, err := catalog.Expiry(c.def.TTL, t); err == nil {
+				pick(exp, true)
+			}
 		}
 	}
 

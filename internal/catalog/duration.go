@@ -46,6 +46,47 @@ func parse(s string) (time.Duration, error) {
 	return time.ParseDuration(s)
 }
 
+// Cutoff is the instant before which data is past s (a ttl or a
+// retention), at now. Besides the durations of ParseDuration, a ttl and a
+// retention take calendar months: "6mo" is six months before now.
+func Cutoff(s string, now time.Time) (time.Time, error) {
+	months, d, err := parseLife(s)
+
+	if err != nil {
+		return time.Time{}, err
+	}
+
+	return now.AddDate(0, -months, 0).Add(-d), nil
+}
+
+// Expiry is when data of time at is past s (a ttl): at plus s.
+func Expiry(s string, at time.Time) (time.Time, error) {
+	months, d, err := parseLife(s)
+
+	if err != nil {
+		return time.Time{}, err
+	}
+
+	return at.AddDate(0, months, 0).Add(d), nil
+}
+
+// parseLife reads a ttl or a retention: months ("6mo") or a duration.
+func parseLife(s string) (int, time.Duration, error) {
+	if num, ok := strings.CutSuffix(strings.TrimSpace(s), "mo"); ok {
+		n, err := strconv.Atoi(num)
+
+		if err != nil || n <= 0 || num != strconv.Itoa(n) {
+			return 0, 0, errors.New("bad duration: " + s)
+		}
+
+		return n, 0, nil
+	}
+
+	d, err := ParseDuration(s)
+
+	return 0, d, err
+}
+
 // MaxPITR is the longest PITR window. Older mistakes are a job for backups.
 const MaxPITR = 7 * 24 * time.Hour
 

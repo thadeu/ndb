@@ -1,6 +1,7 @@
 package server_test
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"slices"
@@ -827,6 +828,76 @@ func TestContractPartitionRetentionInLists(t *testing.T) {
 	// A by-id route does not reach a partition past the retention.
 	expectStatus(t, call(h, "GET", "/logs/_doc/old", ""), http.StatusNotFound)
 	expectStatus(t, call(h, "GET", "/logs/_doc/new", ""), http.StatusOK)
+}
+
+// With keep_partitions, only the newest partitions answer, and "6mo" is a
+// retention. keep_partitions without partition_by is catalog_invalid.
+func TestContractKeepPartitionsAndRetentionInMonths(t *testing.T) {
+	_, h := newHandler(t)
+
+	expectStatus(t, call(h, "PUT", "/logs", `{"time":"ts","partition_by":"day","retention":"6mo","keep_partitions":2}`), http.StatusOK)
+
+	now := time.Now().UTC()
+	docs := ""
+
+	for i, ago := range []int{10, 5, 3, 1} {
+		if i > 0 {
+			docs += ","
+		}
+
+		docs += fmt.Sprintf(`{"_id":"d%d","ts":"%s"}`, ago, now.AddDate(0, 0, -ago).Format(time.RFC3339))
+	}
+
+	expectStatus(t, call(h, "POST", "/logs/_bulk", `{"docs":[`+docs+`]}`), http.StatusOK)
+
+	if got := cpCount(t, h, "/logs/_count", `{}`); got != `{"count":2}` {
+		t.Fatalf("count = %s, want the 2 newest partitions", got)
+	}
+
+	expectStatus(t, call(h, "GET", "/logs/_doc/d10", ""), http.StatusNotFound)
+	expectStatus(t, call(h, "GET", "/logs/_doc/d1", ""), http.StatusOK)
+
+	if body := call(h, "GET", "/logs", "").Body.String(); !strings.Contains(body, `"keep_partitions":2`) || !strings.Contains(body, `"retention":"6mo"`) {
+		t.Fatalf("definition = %s", body)
+	}
+
+	ccExpect(t, call(h, "PUT", "/plain", `{"time":"ts","keep_partitions":2}`), http.StatusBadRequest, "catalog_invalid")
+	ccExpect(t, call(h, "PUT", "/plain", `{"time":"ts","ttl":"0mo"}`), http.StatusBadRequest, "catalog_invalid")
+	ccExpect(t, call(h, "PUT", "/plain", `{"time":"ts","retention":"0mo"}`), http.StatusBadRequest, "catalog_invalid")
+}
+
+// A ttl of the collection in months: a partition whose period ended more
+// than the ttl ago leaves the reads (every document in it expired), and
+// _ttl/{id} counts calendar months.
+func TestContractTTLInMonthsOnPartitions(t *testing.T) {
+	_, h := newHandler(t)
+
+	expectStatus(t, call(h, "PUT", "/calls", `{"time":"ts","partition_by":"month","ttl":"6mo"}`), http.StatusOK)
+
+	now := time.Now().UTC()
+	old := now.AddDate(0, -9, 0).Format(time.RFC3339)
+	fresh := now.Format(time.RFC3339)
+
+	expectStatus(t, call(h, "POST", "/calls/_bulk", `{"docs":[{"_id":"old","ts":"`+old+`"},{"_id":"new","ts":"`+fresh+`"}]}`), http.StatusOK)
+
+	if got := cpCount(t, h, "/calls/_count", `{}`); got != `{"count":1}` {
+		t.Fatalf("count = %s", got)
+	}
+
+	expectStatus(t, call(h, "GET", "/calls/_doc/old", ""), http.StatusNotFound)
+
+	rec := call(h, "GET", "/calls/_ttl/new", "")
+	expectStatus(t, rec, http.StatusOK)
+
+	want := now.AddDate(0, 6, 0).Sub(now).Seconds()
+
+	var body struct {
+		TTL float64 `json:"ttl"`
+	}
+
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || body.TTL < want-120 || body.TTL > want+1 {
+		t.Fatalf("ttl = %s, want about %.0f s", rec.Body.String(), want)
+	}
 }
 
 // queries.md: a _delete_by_query with no query is empty_filter, on a

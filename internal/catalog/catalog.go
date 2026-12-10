@@ -91,6 +91,10 @@ type Def struct {
 	PartitionBy string `json:"partition_by,omitempty" yaml:"partition_by"`
 	PartitionOf string `json:"partition_of,omitempty" yaml:"-"`
 
+	// KeepPartitions keeps the newest partitions of a logical collection
+	// (by period) and drops the others, as retention does. 0 keeps all.
+	KeepPartitions int `json:"keep_partitions,omitempty" yaml:"keep_partitions"`
+
 	// ClusterBy orders the rows of a compacted segment by these fields
 	// ("tenant_id" or "tenant_id,issued_at"), then by insertion, so the
 	// rows of one value sit in a few row groups. It can change: the next
@@ -330,6 +334,7 @@ func (d Def) Place() string {
 func PartitionDef(logical Def, name string) Def {
 	part := logical
 	part.Name, part.PartitionBy, part.PartitionOf = name, "", logical.Name
+	part.KeepPartitions = 0
 	part.OpsFromYAML = false
 
 	return part
@@ -586,6 +591,10 @@ func merge(cur, decl Def, src Source) (Def, error) {
 		next.BlobThreshold = decl.BlobThreshold
 	}
 
+	if decl.KeepPartitions != 0 {
+		next.KeepPartitions = decl.KeepPartitions
+	}
+
 	mergeOps(&next, decl, src)
 
 	return next, nil
@@ -787,6 +796,8 @@ func validateDecl(d Def) error {
 		return fmt.Errorf("%w: %v", ErrInvalid, badIndexName(d.Unique))
 	case d.PartitionBy != "" && !slices.Contains(PartitionPeriods, d.PartitionBy):
 		return fmt.Errorf("%w: partition_by must be day, week, month or year", ErrInvalid)
+	case d.KeepPartitions < 0:
+		return fmt.Errorf("%w: keep_partitions must be 0 (keep all) or more", ErrInvalid)
 	case d.PartitionBy != "" && len(d.Name) > 53:
 		return fmt.Errorf("%w: a partitioned name has at most 53 characters (the period is added)", ErrInvalid)
 	case d.ClusterBy != "" && (d.Write == Direct || d.Stream):
@@ -851,7 +862,17 @@ func validateDurations(d Def) error {
 		return fmt.Errorf("%w: set ttl or expires_field, not both", ErrInvalid)
 	}
 
-	for name, v := range map[string]string{"ttl": d.TTL, "retention": d.Retention, "wal_retention": d.WALRetention} {
+	for name, v := range map[string]string{"ttl": d.TTL, "retention": d.Retention} {
+		if v == "" {
+			continue
+		}
+
+		if _, err := Cutoff(v, time.Now()); err != nil {
+			return fmt.Errorf("%w: %s: %v", ErrInvalid, name, err)
+		}
+	}
+
+	for name, v := range map[string]string{"wal_retention": d.WALRetention} {
 		if v == "" {
 			continue
 		}
@@ -887,6 +908,8 @@ func validateFinal(d Def) error {
 		return fmt.Errorf("%w: ttl needs a time field", ErrInvalid)
 	case d.PartitionBy != "" && d.Time == "":
 		return fmt.Errorf("%w: partition_by needs a time field", ErrInvalid)
+	case d.KeepPartitions > 0 && d.PartitionBy == "":
+		return fmt.Errorf("%w: keep_partitions needs partition_by", ErrInvalid)
 	case d.PartitionBy != "" && d.Write == Direct:
 		return fmt.Errorf("%w: partition_by is for engine mode", ErrInvalid)
 	case d.Stream && (d.Write != Engine || d.Time != StreamTime || len(d.Unique) > 0 || d.PartitionBy != "" || d.TTL != "" || d.ExpiresField != ""):

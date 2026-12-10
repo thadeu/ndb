@@ -39,15 +39,34 @@ func (db *DB) Partitions(def catalog.Def, live bool, now time.Time) []string {
 
 	for name := range db.cols {
 		if pdef, ok := db.cat.Get(name); ok && pdef.PartitionOf == def.Name {
-			if !live || !partitionExpired(def, name, now) {
-				names = append(names, name)
-			}
+			names = append(names, name)
 		}
 	}
 
-	slices.Sort(names)
+	byPeriod(def, names)
 
-	return names
+	if !live {
+		return names
+	}
+
+	gone := expiredPartitions(def, names, now)
+
+	return slices.DeleteFunc(names, func(name string) bool { return gone[name] })
+}
+
+// byPeriod sorts partition names by the end of their period, oldest first
+// (the name breaks a tie), not by the text of the name.
+func byPeriod(def catalog.Def, names []string) {
+	slices.SortFunc(names, func(a, b string) int {
+		ea, _ := periodEnd(def, a)
+		eb, _ := periodEnd(def, b)
+
+		if c := ea.Compare(eb); c != 0 {
+			return c
+		}
+
+		return strings.Compare(a, b)
+	})
 }
 
 // PartitionFor returns the partition that holds a document by its time
@@ -198,12 +217,15 @@ func (db *DB) SweepPartitions(now time.Time) ([]string, error) {
 	var dropped []string
 
 	for _, def := range db.cat.List() {
-		if def.PartitionBy == "" || def.Retention == "" {
+		if def.PartitionBy == "" || (def.Retention == "" && def.TTL == "" && def.KeepPartitions == 0) {
 			continue
 		}
 
-		for _, name := range db.Partitions(def, false, now) {
-			if !partitionExpired(def, name, now) {
+		names := db.Partitions(def, false, now)
+		gone := expiredPartitions(def, names, now)
+
+		for _, name := range names {
+			if !gone[name] {
 				continue
 			}
 
@@ -306,21 +328,38 @@ func isoWeekStart(year, week int) time.Time {
 	return monday.AddDate(0, 0, 7*(week-1))
 }
 
-// partitionExpired tells if the period of the partition ended more than the
-// retention of def ago.
-func partitionExpired(def catalog.Def, name string, now time.Time) bool {
-	if def.Retention == "" {
-		return false
+// expiredPartitions are the partitions of names (sorted by byPeriod) that
+// leave the reads: the ones whose period ended before the retention or the
+// ttl (every document of such a partition is past it), and with
+// keep_partitions the ones older than the newest keep_partitions.
+func expiredPartitions(def catalog.Def, names []string, now time.Time) map[string]bool {
+	gone := map[string]bool{}
+
+	if def.KeepPartitions > 0 && len(names) > def.KeepPartitions {
+		for _, name := range names[:len(names)-def.KeepPartitions] {
+			gone[name] = true
+		}
 	}
 
-	keep, err := catalog.ParseDuration(def.Retention)
-	if err != nil {
-		return false
+	for _, life := range []string{def.Retention, def.TTL} {
+		if life == "" {
+			continue
+		}
+
+		cutoff, err := catalog.Cutoff(life, now)
+
+		if err != nil {
+			continue
+		}
+
+		for _, name := range names {
+			if end, ok := periodEnd(def, name); ok && end.Before(cutoff) {
+				gone[name] = true
+			}
+		}
 	}
 
-	end, ok := periodEnd(def, name)
-
-	return ok && end.Add(keep).Before(now)
+	return gone
 }
 
 // docTime reads the time field of a document (a dot path).

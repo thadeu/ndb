@@ -334,6 +334,69 @@ func TestParseDuration(t *testing.T) {
 	}
 }
 
+func TestCutoff(t *testing.T) {
+	now := time.Date(2026, 11, 7, 12, 0, 0, 0, time.UTC)
+	cases := map[string]time.Time{
+		"6mo": time.Date(2026, 5, 7, 12, 0, 0, 0, time.UTC),
+		"1mo": time.Date(2026, 10, 7, 12, 0, 0, 0, time.UTC),
+		"30d": now.AddDate(0, 0, -30),
+		"2h":  now.Add(-2 * time.Hour),
+	}
+
+	for in, want := range cases {
+		got, err := catalog.Cutoff(in, now)
+		if err != nil || !got.Equal(want) {
+			t.Errorf("%q: got %v err %v, want %v", in, got, err, want)
+		}
+	}
+
+	for _, bad := range []string{"mo", "0mo", "-1mo", "x6mo", "6 mo"} {
+		if _, err := catalog.Cutoff(bad, now); err == nil {
+			t.Errorf("%q: want an error", bad)
+		}
+	}
+
+	if got, err := catalog.Expiry("6mo", now); err != nil || !got.Equal(time.Date(2027, 5, 7, 12, 0, 0, 0, time.UTC)) {
+		t.Errorf("expiry 6mo = %v, %v", got, err)
+	}
+
+	// Months are for ttl and retention only: other durations stay fixed lengths.
+	if _, err := catalog.ParseDuration("6mo"); err == nil {
+		t.Error("ParseDuration took 6mo")
+	}
+}
+
+func TestRetentionInMonthsAndKeepPartitions(t *testing.T) {
+	c, _ := open(t, catalog.Options{})
+
+	if _, err := c.Ensure(catalog.Def{Name: "calls", Time: "ts", PartitionBy: "month", Retention: "6mo", KeepPartitions: 6}, catalog.FromCode); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := c.Ensure(catalog.Def{Name: "sessions", Time: "ts", TTL: "6mo"}, catalog.FromCode); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, d := range []catalog.Def{
+		{Name: "a", Time: "ts", WALRetention: "6mo"},
+		{Name: "b", Time: "ts", KeepPartitions: 3},
+		{Name: "c", Time: "ts", PartitionBy: "month", KeepPartitions: -1},
+	} {
+		if _, err := c.Ensure(d, catalog.FromCode); !errors.Is(err, catalog.ErrInvalid) {
+			t.Fatalf("%+v: %v", d, err)
+		}
+	}
+
+	next, err := c.Ensure(catalog.Def{Name: "calls", KeepPartitions: 12}, catalog.FromCode)
+	if err != nil || next.KeepPartitions != 12 || next.Retention != "6mo" {
+		t.Fatalf("change keep_partitions: %+v, %v", next, err)
+	}
+
+	if part := catalog.PartitionDef(next, "calls-2026-11"); part.KeepPartitions != 0 {
+		t.Fatalf("a partition has keep_partitions %d", part.KeepPartitions)
+	}
+}
+
 func TestWALRetentionIsAnOperatorSetting(t *testing.T) {
 	c, _ := open(t, catalog.Options{})
 

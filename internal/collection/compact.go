@@ -315,8 +315,8 @@ func (c *Collection) hideBounds(now time.Time) []hideBound {
 			return
 		}
 
-		if d, err := catalog.ParseDuration(dur); err == nil {
-			out = append(out, hideBound{path: path, cutoff: now.Add(-d)})
+		if cutoff, err := catalog.Cutoff(dur, now); err == nil {
+			out = append(out, hideBound{path: path, cutoff: cutoff})
 		}
 	}
 
@@ -849,12 +849,10 @@ func (c *Collection) expiredSegment() int {
 		return -1
 	}
 
-	d, err := catalog.ParseDuration(c.def.Retention)
+	cutoff, err := catalog.Cutoff(c.def.Retention, c.clock())
 	if err != nil {
 		return -1
 	}
-
-	cutoff := c.clock().Add(-d)
 
 	for i, r := range c.seal.readers {
 		if max, ok := c.seal.maxTime(r, c.def.Time); ok && !max.After(cutoff) {

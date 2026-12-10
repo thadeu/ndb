@@ -135,14 +135,14 @@ Every collection has `_id`, the primary key. It is not configurable.
 | `indexes` | fields with a secondary index (dot paths allowed). |
 | `durability` | `strict` or `relaxed`. Engine mode only. See below. |
 | `wal_retention` | engine mode: delete a WAL file once it is older than this, the checkpoint is past it, and no `watch` consumer still needs it. Default: keep forever. See [operations.md](operations.md#compaction-retention-and-ttl). |
-| `retention` | hide and drop derived data older than this (by `time`). The source NDJSON is never deleted. |
-| `ttl` | each document expires this long after its `time` field. Needs `time`. |
+| `retention` | hide and drop derived data older than this (by `time`): a duration (`30d`) or calendar months (`6mo`). The source NDJSON is never deleted. |
+| `ttl` | each document expires this long after its `time` field: a duration (`24h`, `30d`) or calendar months (`6mo`). Needs `time`. With `partition_by`, a partition whose period ended more than `ttl` ago is dropped whole. |
 | `expires_field` | each document expires at the time in this field (RFC 3339 or unix seconds). No field: never expires. |
 | `max_line_size` | largest line or request body. Default 1 MiB, maximum 16 MiB. |
 | `blob_threshold` | engine mode: string values over this size go to the blob store. Default off. |
 | `pitr` | engine mode: the [PITR](pitr.md) window of this collection (`off`, `6h`, at most `7d`). Default: the daemon `pitr`. A partition uses the window of its logical collection. |
 | `cluster_by` | 1 to 4 fields (`tenant_id,issued_at`): a compaction orders the rows by them, so the rows of one tenant sit in a few row groups. It can change; the next compaction applies it. See [Clustered segments](http/collections.md#clustered-segments-cluster_by). |
-| `partition_by` | `day`, `week`, `month` or `year`: split the collection into one partition per period of `time` (`calls-2026-11`); with `retention`, old partitions are dropped whole. See [Partitioned collections](http/collections.md#partitioned-collections). |
+| `partition_by` | `day`, `week`, `month` or `year`: split the collection into one partition per period of `time` (`calls-2026-11`); with `ttl`, `retention` or `keep_partitions` (the newest N partitions), old partitions are dropped whole. See [Partitioned collections](http/collections.md#partitioned-collections). |
 
 Durations use Go syntax (`90m`, `1h30m`) plus `d` and `w` (`24h`, `30d`, `2w`).
 

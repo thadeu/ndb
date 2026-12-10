@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 
 	"github.com/thadeu/ndb/internal/catalog"
@@ -115,6 +116,7 @@ func showCollection(c *apiClient, name string, asJSON bool, out io.Writer) error
 		{"path", d.Path},
 		{"durability", string(d.Durability)},
 		{"retention", d.Retention},
+		{"keep_partitions", keepPartitions(d.KeepPartitions)},
 		{"wal_retention", d.WALRetention},
 		{"ttl", d.TTL},
 		{"expires_field", d.ExpiresField},
@@ -127,4 +129,14 @@ func showCollection(c *apiClient, name string, asJSON bool, out io.Writer) error
 	tb.Render(out, styleFor(out))
 
 	return nil
+}
+
+// keepPartitions is the text of keep_partitions: empty (a dash) when it
+// keeps all.
+func keepPartitions(n int) string {
+	if n == 0 {
+		return ""
+	}
+
+	return strconv.Itoa(n)
 }
