@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.45.0] - 2026-12-10
+
 ### Added
 
 - **`keep_partitions`: keep the newest N partitions.** `PUT /calls {"time":"ts","partition_by":"month","keep_partitions":6}` keeps the 6 newest partitions, by the time of the period (not the text of the name). The older ones leave every read at once and the partition sweep (every minute) drops them. It goes with `retention` (a partition goes when one of them says so) and can change with `PUT`. Without `partition_by` it is `catalog_invalid`.
@@ -1051,7 +1053,8 @@ First release.
 - Release tooling: static binaries for Linux and macOS, multi-arch image at `ghcr.io/thadeu/ndb`.
 - Docs in `docs/dev/`, a docs site, and deploy examples (single VM, cross-VM with WireGuard).
 
-[Unreleased]: https://github.com/thadeu/ndb/compare/v1.44.3...HEAD
+[Unreleased]: https://github.com/thadeu/ndb/compare/v1.45.0...HEAD
+[1.45.0]: https://github.com/thadeu/ndb/compare/v1.44.3...v1.45.0
 [1.44.3]: https://github.com/thadeu/ndb/compare/v1.44.2...v1.44.3
 [1.44.2]: https://github.com/thadeu/ndb/compare/v1.44.1...v1.44.2
 [1.44.1]: https://github.com/thadeu/ndb/compare/v1.44.0...v1.44.1
