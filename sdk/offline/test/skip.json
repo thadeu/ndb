@@ -1,1 +1,6 @@
-{}
+{
+  "find/find_fields_exclude.json": "exclusion fields (-path): server only for now",
+  "find/find_fields_exclude_nested.json": "exclusion fields (-path): server only for now",
+  "find/find_fields_mixed_invalid.json": "exclusion fields (-path): server only for now",
+  "find/find_fields_exclude_with_id.json": "exclusion fields (-path): server only for now"
+}

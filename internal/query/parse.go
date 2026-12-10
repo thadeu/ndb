@@ -188,9 +188,13 @@ func (q *Query) parseScalars(top map[string]json.RawMessage) error {
 		for i, f := range q.Fields {
 			q.Fields[i] = cleanPath(f)
 
-			if err := checkPath(q.Fields[i]); err != nil {
+			if err := checkPath(strings.TrimPrefix(q.Fields[i], "-")); err != nil {
 				return err
 			}
+		}
+
+		if err := checkFieldsForm(q.Fields); err != nil {
+			return err
 		}
 	}
 
@@ -327,6 +331,30 @@ func cleanPath(p string) string {
 	}
 
 	return strings.Join(parts, ".")
+}
+
+// checkFieldsForm refuses fields that mix inclusion and exclusion (a path
+// that starts with -). _id goes with both forms.
+func checkFieldsForm(fields []string) error {
+	var keep, drop bool
+
+	for _, f := range fields {
+		if f == "_id" || f == "-_id" {
+			continue
+		}
+
+		if strings.HasPrefix(f, "-") {
+			drop = true
+		} else {
+			keep = true
+		}
+	}
+
+	if keep && drop {
+		return invalid("fields can not mix kept paths and removed paths (-path), except _id")
+	}
+
+	return nil
 }
 
 func checkPath(p string) error {

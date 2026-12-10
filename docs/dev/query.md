@@ -83,7 +83,7 @@ All keys are optional. An unknown key is `invalid_query`.
 | Key | Meaning |
 |---|---|
 | `query` | filter object. See [Filters](#filters). No `query` matches every document. |
-| `fields` | return only these paths (dot paths allowed). |
+| `fields` | return only these paths (dot paths allowed), or, with a `-` before each path, all but these paths. See [Fields](#fields). |
 | `sort` | object `field: 1` or `-1`. The key order is the sort order. The document id is always the last sort key, in the direction of the last key of `sort`. With no `sort`, the order is insertion order. |
 | `limit`, `skip` | integers. `limit` is 1 to `max_limit` (default 10 000), and 100 when absent; `skip` + `limit` is at most `max_limit`. Go further with `after`. See [Page size](#page-size). |
 | `after` | cursor from the previous page. See [Pagination](#pagination). |
@@ -104,6 +104,17 @@ The answer is the rows: a JSON array, or NDJSON with `Accept: application/x-ndjs
 | `X-Ndb-Total` | only with `count: true`. |
 | `X-Ndb-Took-Ms` | time spent by the daemon. |
 | `X-Ndb-Explain` | only with `explain: true`. JSON with `segments_read`, `segments_skipped`, `row_groups_read`, `row_groups_skipped`, `rows_read`, `rows_matched`, `raw_fetched`, `cache_hits`, `ordered` (the index a sorted page read in order, if one did), and on a [collection pattern](#collection-patterns) `collections` and `collections_skipped` (the collections a time condition or a sort by time left out). |
+
+## Fields
+
+`fields` keeps some paths of each row, or removes them:
+
+- **Kept paths:** `"fields": ["version", "tenant.status"]` gives only these paths. `_id` too is left out unless you list it. A path that the document does not have is left out (no `null`). A path goes through objects, not arrays: `"menus.name"` on an array `menus` gives nothing.
+- **Removed paths:** `"fields": ["-tenant.agents", "-tenant.agent_groups"]` gives the whole document without these paths. A path that the document does not have changes nothing.
+- One request uses one form. A mix (`["version", "-tenant.agents"]`) is `invalid_query`. `_id` goes with both forms: `"_id"` with removed paths and `"-_id"` with kept paths change nothing.
+- The keys of a row keep the order of the stored document, and each value has the stored bytes.
+
+**Cost.** The daemon reads the stored JSON of each row once, copies the bytes of the kept values and skips the others, with no decode. The cost grows with the size of the document, not with the number of paths, and it is less than sending the whole document: on a 200 KB document, 2 fields cost about 0.4x of the whole document. To leave out a few large parts of a document, removed paths are the shortest form. `sdk/offline` takes kept paths only.
 
 ## Lookup
 

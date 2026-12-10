@@ -108,7 +108,7 @@ func TestQueryWhereAndProjection(t *testing.T) {
 
 	p := rq(t, c, `{"query":{"_id":"p1"},"fields":["status","meta.b"]}`)
 
-	if string(p.Rows[0]) != `{"meta":{"b":2},"status":"draft"}` {
+	if string(p.Rows[0]) != `{"status":"draft","meta":{"b":2}}` {
 		t.Fatalf("projection = %s", p.Rows[0])
 	}
 }

@@ -12,7 +12,7 @@ Finds documents. No `query` matches every document.
 |---|---|---|---|
 | `query` | object | `{}` | the filter, see [Filters](../query.md#filters) |
 | `sort` | object | insertion order | `{"field": 1 or -1}`, in key order; `_id` is the last tie-break |
-| `fields` | string[] | all | return only these paths (dot paths allowed); `_id` too is left out unless you list it |
+| `fields` | string[] | all | return only these paths (dot paths allowed); `_id` too is left out unless you list it. A `-` before each path removes these paths and keeps the rest (`["-tenant.agents"]`); a mix of the two forms is `invalid_query`, except `_id`. See [Fields](../query.md#fields) |
 | `limit` | int | 100 | rows of one page: 1 to `max_limit` (default 10 000) |
 | `skip` | int | 0 | rows to skip (offset pages); `skip` + `limit` is at most `max_limit` |
 | `after` | string | none | the `X-Ndb-Next` of the previous page (cursor pages) |

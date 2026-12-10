@@ -818,7 +818,7 @@ func TestQueriesLookupRules(t *testing.T) {
 		{
 			"two levels",
 			`{"query":{"_id":"o1"},"fields":["_id"],"lookup":{"inv":{"has_many":"invoices","fk":"order_id","sort":{"n":1},"fields":["n","order_id"],"lookup":{"o":{"belongs_to":"orders","fk":"order_id","fields":["cid"]}}}}}`,
-			`{"_id":"o1","inv":[{"n":1,"order_id":"o1","o":{"cid":"c1"}},{"n":2,"order_id":"o1","o":{"cid":"c1"}}]}`,
+			`{"_id":"o1","inv":[{"order_id":"o1","n":1,"o":{"cid":"c1"}},{"order_id":"o1","n":2,"o":{"cid":"c1"}}]}`,
 		},
 	}
 

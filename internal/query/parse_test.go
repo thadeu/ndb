@@ -66,6 +66,23 @@ func TestParseFields(t *testing.T) {
 	}
 }
 
+func TestParseFieldsForms(t *testing.T) {
+	ok := []string{`["-a","-b.c"]`, `["_id","-a"]`, `["a","-_id"]`, `["-_id"]`}
+	bad := []string{`["a","-b"]`, `["-"]`, `["-a."]`}
+
+	for _, f := range ok {
+		if _, err := query.Parse([]byte(`{"fields":`+f+`}`), query.Options{}); err != nil {
+			t.Errorf("%s: %v", f, err)
+		}
+	}
+
+	for _, f := range bad {
+		if _, err := query.Parse([]byte(`{"fields":`+f+`}`), query.Options{}); err == nil {
+			t.Errorf("%s: no error", f)
+		}
+	}
+}
+
 func TestParseEmptyBody(t *testing.T) {
 	if _, err := query.Parse(nil, query.Options{}); err != nil {
 		t.Fatal(err)

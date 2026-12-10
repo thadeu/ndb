@@ -392,9 +392,10 @@ func pageAcross(q *query.Query, pattern string, rows []patternRow, total int, ex
 	}
 
 	page := Page{Rows: make([]json.RawMessage, len(rows)), Plan: "pattern", Examined: ex.RowsRead}
+	proj := newProjector(q.Fields)
 
 	for i, r := range rows {
-		doc := project(q.Fields, r.doc)
+		doc := proj.apply(r.doc)
 
 		if q.Versions {
 			doc = withVersion(doc, r.v)

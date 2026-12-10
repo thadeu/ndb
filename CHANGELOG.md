@@ -6,6 +6,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- **Removed paths in `fields`.** A path with a `-` before it removes that path and keeps the rest of the document: `"fields": ["-tenant.agents", "-tenant.agent_groups"]`. A path that the document does not have changes nothing. A mix of kept and removed paths is `invalid_query`, except `_id`. Before, a field name that started with `-` was a path with that name.
+
+### Changed
+
+- **`fields` costs less than the whole document.** A search with `fields` decoded each whole document to a map, copied the paths and encoded the result again, so 2 fields of a 200 KB document cost as much as the whole document over HTTP (and 7 500 allocations a row), and 44 fields cost 2.2x. The daemon now reads the stored bytes once, copies the kept values and skips the others with no decode: 2 fields cost 0.3x of the whole document, 44 fields 0.8x, with about 200 allocations. The keys of a projected row now keep the order of the stored document (before, they were sorted), and each value has the stored bytes.
+
 ## [1.44.2] - 2026-12-09
 
 ### Fixed

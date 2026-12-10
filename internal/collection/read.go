@@ -772,9 +772,10 @@ func slice(q *query.Query, rows []row) (Page, bool) {
 	}
 
 	out := make([]json.RawMessage, len(rows))
+	proj := newProjector(q.Fields)
 
 	for i, r := range rows {
-		out[i] = project(q.Fields, r.doc)
+		out[i] = proj.apply(r.doc)
 
 		if q.Versions {
 			out[i] = withVersion(out[i], r.v)
@@ -1287,58 +1288,6 @@ func perKey(v query.Value) string {
 	}
 
 	return strconv.Itoa(int(v.Kind)) + v.Str
-}
-
-// project keeps the listed dot paths of doc (objects only, not arrays).
-func project(fields []string, doc json.RawMessage) json.RawMessage {
-	if len(fields) == 0 {
-		return doc
-	}
-
-	src, err := query.Decode(doc)
-	if err != nil {
-		return doc
-	}
-
-	out := map[string]any{}
-
-	for _, f := range fields {
-		copyPath(out, src, strings.Split(f, "."))
-	}
-
-	b, err := json.Marshal(out)
-	if err != nil {
-		return doc
-	}
-
-	return b
-}
-
-func copyPath(dst, src map[string]any, parts []string) {
-	v, ok := src[parts[0]]
-	if !ok {
-		return
-	}
-
-	if len(parts) == 1 {
-		dst[parts[0]] = v
-
-		return
-	}
-
-	sub, ok := v.(map[string]any)
-	if !ok {
-		return
-	}
-
-	child, _ := dst[parts[0]].(map[string]any)
-
-	if child == nil {
-		child = map[string]any{}
-		dst[parts[0]] = child
-	}
-
-	copyPath(child, sub, parts[1:])
 }
 
 // withVersion adds "_v" as the first field of the doc object. A "_v" that

@@ -134,6 +134,8 @@ func (q *Query[T]) Page(n, size int) *Query[T] {
 }
 
 // Fields returns only these fields. The other fields keep their zero value.
+// A name with a "-" before it removes that path and keeps the rest:
+// Fields("-tenant.agents"). Do not mix the two forms (except "_id").
 func (q *Query[T]) Fields(names ...string) *Query[T] {
 	q.fields = names
 
