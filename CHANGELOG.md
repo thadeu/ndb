@@ -6,13 +6,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
-## [1.44.3] - 2026-12-10
-
 ### Added
 
 - **`keep_partitions`: keep the newest N partitions.** `PUT /calls {"time":"ts","partition_by":"month","keep_partitions":6}` keeps the 6 newest partitions, by the time of the period (not the text of the name). The older ones leave every read at once and the partition sweep (every minute) drops them. It goes with `retention` (a partition goes when one of them says so) and can change with `PUT`. Without `partition_by` it is `catalog_invalid`.
 - **`ttl` and `retention` in calendar months.** `"ttl": "6mo"` and `"retention": "6mo"` are six calendar months, for the rows of a collection and for the partitions of a partitioned collection. `_ttl/{id}` counts the months too. Before, months were written as days (`"180d"`). Other durations (`wal_retention`, locks) take no months.
 - **`ttl` drops whole partitions.** On a partitioned collection, a partition whose period ended more than `ttl` ago (every document in it expired) leaves the reads and the partition sweep drops it whole, as `retention` does: `{"time":"ts","partition_by":"month","ttl":"6mo"}`. Before, its expired documents were deleted one by one and the empty partition stayed. A `ttl` on a collection with no `partition_by` works as before.
+- **Rails: `ttl 6.months` sends calendar months.** A model's `ttl` of whole months or years now goes as `"6mo"`, and a text (`ttl "30d"`) goes as it is. Before, a text was read as a number of seconds (`"30d"` became `"30s"`).
+
+## [1.44.3] - 2026-12-10
+
+### Added
 
 - **Removed paths in `fields`.** A path with a `-` before it removes that path and keeps the rest of the document: `"fields": ["-tenant.agents", "-tenant.agent_groups"]`. A path that the document does not have changes nothing. A mix of kept and removed paths is `invalid_query`, except `_id`. Before, a field name that started with `-` was a path with that name.
 

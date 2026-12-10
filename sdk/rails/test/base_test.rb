@@ -57,6 +57,16 @@ class BaseTest < Minitest::Test
     assert_nil Post.collection_definition["ttl"]
   end
 
+  def test_ttl_in_months_and_as_text
+    months = Class.new(Post) { ttl 6.months }
+    years = Class.new(Post) { ttl 1.year }
+    text = Class.new(Post) { ttl "30d" }
+
+    assert_equal "6mo", months.collection_definition["ttl"]
+    assert_equal "12mo", years.collection_definition["ttl"]
+    assert_equal "30d", text.collection_definition["ttl"]
+  end
+
   def test_collection_definition
     assert_equal({ "indexes" => %w[created_at updated_at status], "unique" => ["dnis"] }, Post.collection_definition)
   end

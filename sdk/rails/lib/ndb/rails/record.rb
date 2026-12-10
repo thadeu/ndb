@@ -220,12 +220,28 @@ module Ndb
         @expires_field || (superclass.respond_to?(:expires_field) ? superclass.expires_field : nil)
       end
 
-      # Documents expire this long after the time field: `ttl 24.hours`.
-      # Returns the Go-style duration the daemon reads, such as "86400s".
+      # Documents expire this long after the time field: `ttl 24.hours`,
+      # `ttl 6.months` (calendar months) or a text the daemon reads ("30d").
+      # With a partitioned collection, old partitions go whole. Returns the
+      # duration the daemon reads, such as "86400s" or "6mo".
       def ttl(duration = nil)
-        @ttl = "#{duration.to_i}s" if duration
+        @ttl = wire_ttl(duration) if duration
 
         @ttl || (superclass.respond_to?(:ttl) ? superclass.ttl : nil)
+      end
+
+      # A Duration of whole months or years goes as months ("6mo"), so the
+      # daemon counts calendar months; another one as seconds.
+      def wire_ttl(duration)
+        return duration.to_s if duration.is_a?(String)
+
+        parts = duration.respond_to?(:parts) ? duration.parts : {}
+
+        if parts.any? && (parts.keys - %i[months years]).empty?
+          return "#{parts.fetch(:months, 0) + (parts.fetch(:years, 0) * 12)}mo"
+        end
+
+        "#{duration.to_i}s"
       end
 
       # An index on 1 to 4 attributes or paths. With one it is `index: true`

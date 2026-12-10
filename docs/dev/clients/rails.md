@@ -93,7 +93,7 @@ end
 | `Secret.encrypted` | Reads that keep the encrypted fields sealed (`"ndb:e1:k1:..."`); the other reads get the values (the gem sends `decrypt=1`). |
 | `time: true` | The collection time field. Used by zone maps, `$dateTrunc` and TTL. |
 | `expires: true` | The field holds the time the document expires. |
-| `ttl 24.hours` | Documents expire this long after the time field. Use `ttl` or `expires:`, not both: the daemon returns `catalog_invalid`. |
+| `ttl 24.hours` | Documents expire this long after the time field. `ttl 6.months` sends calendar months (`"6mo"`), and a text (`ttl "30d"`) goes as it is. Use `ttl` or `expires:`, not both: the daemon returns `catalog_invalid`. |
 | `self.collection_name = "x"` | Collection name. Default follows Rails naming (`Call` becomes `calls`). |
 | `source "glob"` | Declares a read-only direct-mode collection over files. Writes raise `ReadOnlyCollection`. |
 
